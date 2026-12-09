@@ -83,13 +83,13 @@
   --paper:#F4F6FA;
   --paper-2:#FFFFFF;
   --text:#0F172A;
-  --muted:#64748B;
+  --muted:#5B6B84;
   --line:rgba(15,23,42,.10);
   --card-border:rgba(15,23,42,.12);
   --gold:#D97706;
   --patina:#059669;
   --seal:#EA580C;
-  --accent:#0284C7;
+  --accent:#0369A1;
   --ink:#FFFFFF;
   --amber:#D97706;
   --red:#DC2626;
@@ -3508,7 +3508,7 @@ button.primary:active{
     <div class="metrics" id="metrics" style="margin-top:10px"></div>
     <div id="overviewDiscoverBox" class="mobile-app-block" style="margin-top:12px" hidden>
       <div class="spread" style="margin-bottom:8px">
-        <strong style="font-size:14px">Tendances du marché</strong>
+        <strong style="font-size:14px">Exemples du catalogue · scénarios indicatifs</strong>
         <button type="button" class="ghost small" data-go="analysis" style="min-height:32px;padding:2px 8px;font-size:12px;color:var(--accent);font-weight:800">Voir tout →</button>
       </div>
       <div id="overviewDiscoverGrid" class="gallery"></div>
@@ -7379,7 +7379,7 @@ function renderCardGrid(root, list, showQuickSvg = false, showRank = false, rank
     const colKey = esc(uMeta.key);
     const trendNum = (!isSold && p.potential != null && Number.isFinite(Number(p.potential))) ? Number(p.potential) : null;
     const trendPillHtml = trendNum != null
-      ? `<span class="card-trend-pill mono ${trendNum >= 0 ? 'pos' : 'neg'}">${trendNum >= 0 ? '+' : ''}${trendNum.toFixed(0)} %</span>`
+      ? `<span class="card-trend-pill mono ${trendNum >= 0 ? 'pos' : 'neg'}" title="Scénario théorique indicatif, non mesuré">${trendNum >= 0 ? '+' : ''}${trendNum.toFixed(0)} % théo.</span>`
       : (pnl ? `<span class="card-trend-pill mono ${pnl.diff >= 0 ? 'pos' : 'neg'}">${pnl.pct >= 0 ? '+' : ''}${pnl.pct.toFixed(0)} %</span>` : '');
     const qtyBadgeHtml = (c.entry_id && Number(c.quantity || 1) > 1) ? `<span class="badge">×${Number(c.quantity || 1)}</span>` : '';
     const brocBadge = (showQuickSvg && !isSold && typeof window.getCollectorBrocanteBadge === 'function') ? window.getCollectorBrocanteBadge(c) : '';
@@ -17052,32 +17052,55 @@ async function init() {
   #binderPhysicalHeader .binder-pager-btn{width:40px !important;height:40px !important;min-height:40px !important}
   #marketUniverseStrip button{min-height:44px !important;padding-top:8px !important;padding-bottom:8px !important}
   #marketCockpitPanel .budget-chip-btn{min-height:42px !important}
-  #marketMobileFiltersBtn,#marketMobileRunBtn{min-height:42px !important}
+  #marketMobileFiltersBtn,#marketMobileRunBtn{min-height:44px !important}
+  .classic-auth-toggle button{min-height:44px !important}
+  section[data-view="editions"] #editionsFilter{min-height:44px !important}
   section[data-view="watch"] #watchSubTabs button{min-height:44px !important}
   section[data-view="watch"] .radar-shell .universe-portal-card{min-height:44px !important}
-  section[data-view="watch"] .radar-toolbar .segmented button{min-height:42px !important}
+  section[data-view="watch"] .radar-toolbar .segmented button{min-height:44px !important}
   section[data-view="overview"] .hero-left .flex.wrap button{min-height:44px !important}
   #overviewGoalToggleBtn,#overviewGoalJoinBtn{min-height:44px !important}
   .subpage-quick-pill,.subpage-back-btn{min-height:44px !important}
   .universe-portal-card{min-height:44px !important}
   .goal-cp{min-height:44px !important}
   .binder-custom-btn{min-height:44px !important}
-  .segmented button{min-height:42px !important}
+  .segmented button{min-height:44px !important}
   .market-universe-strip button,.budget-chip-btn{min-height:44px !important}
   .eyebrow{font-size:11px !important}
-  .u-badge{font-size:11px !important}
-  .card-trend-pill{font-size:11px !important}
-  .universe-portal-count{font-size:11px !important}
-  .tq-slab-label-foot{font-size:10.5px !important}
-  .card-sub{font-size:11px !important}
-  .card .badge,.rank-badge,.slab-pill{font-size:10.5px !important}
-  section[data-view="watch"] .radar-flip-lbl,section[data-view="watch"] .radar-ring-txt,section[data-view="watch"] .radar-stamp{font-size:11px !important}
+  .u-badge{font-size:12px !important}
+  .card-trend-pill{font-size:12px !important}
+  .universe-portal-count{font-size:12px !important}
+  .tq-slab-label-foot{font-size:11px !important}
+  .card-sub{font-size:12px !important}
+  .card .badge,.rank-badge,.slab-pill{font-size:12px !important}
+  section[data-view="watch"] .radar-flip-lbl,section[data-view="watch"] .radar-ring-txt,section[data-view="watch"] .radar-stamp{font-size:12px !important}
   aside.sidebar nav button{font-size:11px !important}
-  section[data-view="watch"] .radar-prod-btn{min-height:40px !important}
-  .ring small{font-size:10px !important}
+  section[data-view="watch"] .radar-prod-btn{min-height:44px !important;min-width:44px !important}
+  section[data-view="watch"] .radar-actions .radar-bell-btn{min-height:44px !important}
+  .ring small{font-size:11px !important}
   .omni-chip-strip button,.vault-chip-strip button{min-height:44px !important;height:auto !important;padding:9px 14px !important}
   section[data-view="trade"] .trade-side-add-btn{min-height:44px !important}
   .small{font-size:12px !important}
+  .fb-quick-chip{min-height:44px !important}
+  .vivid-privacy-switch,.vivid-story-btn,.vivid-match-btn{min-height:44px !important;height:auto !important;padding-top:8px !important;padding-bottom:8px !important}
+  #editionYearChips button{min-height:44px !important}
+  section[data-view="editions"] input,section[data-view="editions"] select{min-height:44px !important}
+  section[data-view="grading"] button,section[data-view="grading"] select{min-height:44px !important}
+  section[data-view="grading"] #gradingBackScanBtn,section[data-view="grading"] #gradeCardSelect,
+  section[data-view="grading"] #frontGuidedBtn,section[data-view="grading"] #backGuidedBtn,
+  section[data-view="grading"] #frontFileTrigger,section[data-view="grading"] #backFileTrigger,
+  section[data-view="grading"] #frontCalibrateBtn,section[data-view="grading"] #backCalibrateBtn,
+  section[data-view="grading"] #frontCamTrigger,section[data-view="grading"] #backCamTrigger{min-height:44px !important}
+  .omni-filter-btn{min-height:44px !important;height:auto !important}
+  #editionYearChips button{font-size:12px !important}
+  .omni-chip-strip button,.vault-chip-strip button{font-size:12px !important}
+  button[style*="min-height:41px"],button[style*="min-height:42px"],button[style*="min-height:43px"],
+  input[style*="min-height:39px"],input[style*="min-height:40px"],input[style*="min-height:41px"],input[style*="min-height:42px"],input[style*="min-height:43px"],
+  select[style*="min-height:39px"],select[style*="min-height:40px"],select[style*="min-height:41px"],select[style*="min-height:42px"],select[style*="min-height:43px"]{min-height:44px !important}
+  section[data-view="analysis"] button.ghost.small,section[data-view="analysis"] button.primary.small{min-height:44px !important}
+  section[data-view="collection"] button.primary{min-height:44px !important;min-width:44px !important}
+  .pill{font-size:12px !important}
+  .theory-stamp{font-size:12px !important}
 
   /* Cockpit Fintech mobile unifié (sans empilement lourd) */
   section[data-view="overview"]:has(#metricsEmptyScanBtn) .hero{display:none !important}
