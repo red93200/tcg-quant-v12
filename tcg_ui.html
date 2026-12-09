@@ -21,13 +21,13 @@
   --paper:#0B0F1A;
   --paper-2:#131C30;
   --text:#F8FAFC;
-  --muted:#94A3B8;
+  --muted:#A9BBD3;
   --line:rgba(148,163,184,.18);
   --card-border:rgba(148,163,184,.22);
   --gold:#F59E0B;
   --patina:#10B981;
   --seal:#F97316;
-  --accent:#0EA5E9;
+  --accent:#38BDF8;
   --ink:#FFFFFF;
   --amber:#F59E0B;
   --red:#EF4444;
@@ -1477,7 +1477,7 @@ header{margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line
   section[data-view="trade"] #tradeVerdictBox h3{font-size:14.5px!important;margin:4px 0 2px!important}
   section[data-view="trade"] .trade-arena-grid{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important;align-items:start}
   section[data-view="trade"] .trade-side-col{padding:9px 8px!important;gap:7px!important;border-radius:13px!important;min-width:0}
-  section[data-view="trade"] .trade-side-col .eyebrow{font-size:9.5px!important}
+  section[data-view="trade"] .trade-side-col .eyebrow{font-size:10.5px!important}
   section[data-view="trade"] .trade-side-col h2{font-size:13px!important;margin:0!important}
   section[data-view="trade"] #tradeGiveTotal,
   section[data-view="trade"] #tradeGetTotal{font-size:14.5px!important}
@@ -1489,7 +1489,7 @@ header{margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line
   section[data-view="trade"] .trade-side-col .list-row>img{grid-column:1;grid-row:1/3;width:32px!important;height:44px!important}
   section[data-view="trade"] .trade-side-col .list-row>div{grid-column:2/4;grid-row:1;min-width:0}
   section[data-view="trade"] .trade-side-col .list-row>div>div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px!important}
-  section[data-view="trade"] .trade-side-col .list-row>div>.small.muted{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px!important}
+  section[data-view="trade"] .trade-side-col .list-row>div>.small.muted{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px!important}
   section[data-view="trade"] .trade-side-col .list-row>strong.mono{grid-column:2;grid-row:2;font-size:12.5px!important;color:var(--accent);justify-self:start}
   section[data-view="trade"] .trade-side-col .list-row>button,
   section[data-view="trade"] .trade-side-col .list-row [data-rm-give],
@@ -3551,11 +3551,11 @@ button.primary:active{
           <div style="min-width:0;flex:1">
             <div class="flex wrap" style="gap:6px;align-items:center">
               <span class="eyebrow" style="color:var(--gold);letter-spacing:0.7px">QUÊTE COMMUNAUTAIRE · BOUTIQUE PRIX CONSEILLÉ</span>
-              <span class="pill amber" style="font-size:10.5px;padding:1px 8px;font-weight:800">Démo · 450 / 1 000</span>
+              <span class="pill amber" style="font-size:10.5px;padding:1px 8px;font-weight:800">Palier 1 · 1 000 places</span>
             </div>
             <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:2px">
               <strong style="font-size:16.5px;letter-spacing:-0.01em">Ensemble, ouvrons la Boutique au Prix Conseillé</strong>
-              <span class="small mono" style="color:var(--patina);font-weight:800">450 / 1 000 Fondateurs (45 %) · 550 places à 1 €/mois</span>
+              <span class="small mono" style="color:var(--patina);font-weight:800">1 000 places Fondateur à 1 €/mois garanti à vie</span>
             </div>
           </div>
         </div>
@@ -3570,13 +3570,13 @@ button.primary:active{
       </div>
 
       <div class="goal-rail-wrap">
-        <div class="goal-rail-track" role="progressbar" aria-valuenow="450" aria-valuemin="0" aria-valuemax="1000" aria-label="450 abonnés Fondateurs simulés sur 1 000">
-          <div class="goal-rail-fill" style="width:45%"></div>
+        <div class="goal-rail-track" aria-hidden="true">
+          <div class="goal-rail-fill" style="width:33%"></div>
         </div>
         <div class="goal-checkpoints" role="group" aria-label="Paliers de l'objectif communautaire">
           <button type="button" class="goal-cp is-active is-selected" data-goal-tier="1">
             <span><strong>1K Fondateurs</strong> <span class="muted">· 1 €/mois à vie</span></span>
-            <span class="pill green mono" style="font-size:10px;padding:1px 6px">45 %</span>
+            <span class="pill green mono" style="font-size:10px;padding:1px 6px">EN COURS</span>
           </button>
           <button type="button" class="goal-cp" data-goal-tier="2">
             <span><strong>10K Boutique PPC</strong> <span class="muted">· Tirage membres</span></span>
@@ -3602,7 +3602,7 @@ button.primary:active{
                   <strong style="font-size:13.5px">Cercle Fondateur</strong>
                 </div>
               </span>
-              <span class="pill green" style="font-size:10.5px">En cours · 45 %</span>
+              <span class="pill green" style="font-size:10.5px">En cours</span>
             </div>
             <div class="small" style="font-weight:800;color:var(--patina)">1,00 €/mois garanti à vie</div>
             <p class="small muted" style="margin:0">Finance l’infrastructure pro : cotes cloud quotidiennes 12 univers, synchro multi-appareils et application 100 % sans pub.</p>
@@ -3832,7 +3832,7 @@ button.primary:active{
         <option value="Riftbound">Riftbound (League of Legends)</option>
       </select>
       <select id="wishlistSort">
-        <option value="potential">Potentiel +1 an ↓</option>
+        <option value="potential">Scénario +1 an ↓</option>
         <option value="price_asc">Prix croissant ↑</option>
         <option value="price_desc">Prix décroissant ↓</option>
         <option value="recent">Ajout récent</option>
@@ -4029,7 +4029,7 @@ button.primary:active{
   <section data-view="analysis" hidden>
     <div class="spread wrap market-head-block" style="margin-bottom:10px">
       <div>
-        <h1>Marché &amp; Potentiel</h1>
+        <h1>Marché &amp; Scénarios</h1>
         <p class="small muted">Screener multi-univers (12 TCG), projection +1a / +2a / +5a et analyse de votre classeur.</p>
       </div>
       <div class="flex wrap" style="gap:8px">
@@ -4147,15 +4147,15 @@ button.primary:active{
             <option value="20">TOP 20</option>
             <option value="50">TOP 50</option>
           </select>
-          <select id="marketTier" title="Filtrer par palier de potentiel">
+          <select id="marketTier" title="Filtrer par palier de scénario">
             <option value="" selected>Tous les paliers</option>
             <option value="Exceptionnel">Exceptionnel (&gt;60%)</option>
             <option value="Fort">Fort (40–60%)</option>
             <option value="Moyen">Moyen (20–40%)</option>
             <option value="Faible">Faible · Croissance modérée (0–20%)</option>
           </select>
-          <select id="marketNetMode" title="Trier par potentiel brut ou net après frais de revente estimés (-12 %)">
-            <option value="gross" selected>Tri : Potentiel Brut</option>
+          <select id="marketNetMode" title="Trier par scénario brut ou net après frais de revente estimés (-12 %)">
+            <option value="gross" selected>Tri : Scénario brut</option>
             <option value="net">Tri : Net après frais (-12 %)</option>
           </select>
         </div>
@@ -4428,12 +4428,12 @@ button.primary:active{
 
         <!-- HUB DE CONNEXION MODERNE & INNOVANT (SOCIAL 1-CLIC + PASSKEY BIOMÉTRIQUE + PASS COLLECTOR QR) -->
         <div class="modern-auth-hub" id="modernAuthInlineHub">
-          <h3 class="modern-auth-title">Connectez-vous à votre compte</h3>
-          <p class="modern-auth-sub">Retrouvez vos classeurs, alertes restock et full sets en 1 geste — sans formulaire lourd ni mot de passe à retenir.</p>
+          <h3 class="modern-auth-title">Sécurisez votre profil local</h3>
+          <p class="modern-auth-sub">Code PIN ou clé de liaison entre appareils — vos données restent sur cet appareil. La connexion en ligne (Google, etc.) arrive dans une prochaine version.</p>
 
-          <div class="modern-auth-divider"><span>Je me connecte avec</span></div>
+          <div class="modern-auth-divider" hidden><span>Je me connecte avec</span></div>
 
-          <div class="social-pills-stack">
+          <div class="social-pills-stack" hidden>
             <button type="button" class="social-pill-btn fb" data-social-login="facebook">
               <span class="sp-icon" aria-hidden="true">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="12" fill="#FFFFFF"/><path d="M15.12 12.65l.36-2.35h-2.25V8.77c0-.64.31-1.27 1.33-1.27h1.03V5.5s-.93-.16-1.82-.16c-1.86 0-3.08 1.13-3.08 3.17v1.79H8.62v2.35h2.07v5.69c.42.07.85.1 1.29.1.44 0 .87-.03 1.29-.1v-5.69h1.85z" fill="#1877F2"/></svg>
@@ -4701,7 +4701,7 @@ button.primary:active{
           <div class="stack" style="gap:10px">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <span class="pill gold" id="proPassStatusBadge" style="background:rgba(232,185,92,0.2);color:#FCE7A8;border-color:#E8B95C">BASE GRATUITE</span>
-              <span class="pill" style="border-color:rgba(56,189,248,0.5);color:#BAE6FD;font-size:11px">TARIF FONDATEUR VERROUILLÉ À VIE</span>
+              <span class="pill" style="background:rgba(7,17,34,0.62);border-color:#38BDF8;color:#BAE6FD;font-size:11px">TARIF FONDATEUR VERROUILLÉ À VIE</span>
             </div>
             <h1 style="margin:0;font-size:clamp(22px,4vw,30px);color:#FBF7EE">Forfait « L’Atelier d’Archiviste »</h1>
             <p style="margin:0;color:#CBD5E1;font-size:13.5px;line-height:1.5">Soutenez le développement indépendant sans aucune publicité tout en débloquant les outils professionnels : scan continu, gradation optique 1–10 illimitée, export PDF, Bourse multi-lots et alertes précommandes PPC.</p>
@@ -4721,7 +4721,7 @@ button.primary:active{
               </svg>
             </div>
             <div style="font-family:var(--serif);font-size:19px;font-weight:800;color:#FFF9EB">PASS FONDATEUR</div>
-            <div style="font-size:12px;color:#CBD5E1;margin-top:2px">Place n° <strong class="mono" style="color:#FDE68A">#0450 / 1 000</strong> · Tarif garanti à vie</div>
+            <div style="font-size:12px;color:#CBD5E1;margin-top:2px">Série limitée · <strong class="mono" style="color:#FDE68A">1 000 places</strong> · Tarif garanti à vie</div>
             <div class="spread" style="margin-top:14px;padding-top:10px;border-top:1px dashed rgba(232,185,92,0.4)">
               <div>
                 <div style="font-size:10px;color:#94A3B8;text-transform:uppercase">Cotisation</div>
@@ -4969,7 +4969,7 @@ button.primary:active{
         <div class="fb-chip-row" id="feedbackModuleChips">
           <button type="button" class="fb-quick-chip" data-fb-mod="Scanner Auto">📷 Scanner Auto</button>
           <button type="button" class="fb-quick-chip" data-fb-mod="Classeur & Full Set">📚 Classeur / Full Set</button>
-          <button type="button" class="fb-quick-chip" data-fb-mod="Cotes & Potentiel">📈 Cotes &amp; Potentiel</button>
+          <button type="button" class="fb-quick-chip" data-fb-mod="Cotes & Scénarios">📈 Cotes &amp; Scénarios</button>
           <button type="button" class="fb-quick-chip" data-fb-mod="Alertes & Sorties">🔔 Alertes &amp; Sorties</button>
           <button type="button" class="fb-quick-chip" data-fb-mod="Éditions & Visuels">🎨 Éditions &amp; Visuels</button>
         </div>
@@ -5554,8 +5554,8 @@ button.primary:active{
       <span class="pill green">Connexion instantanée · 0 Pub</span>
       <button type="button" class="ghost small" id="tcgModernAuthModalCloseBtn" aria-label="Fermer" style="min-height:36px">✕</button>
     </div>
-    <h2 id="tcgModernAuthModalTitle" class="modern-auth-title" style="margin-top:4px">Connectez-vous à votre compte</h2>
-    <p class="modern-auth-sub">Choisissez votre connexion en 1 clic pour sauvegarder et retrouver tous vos classeurs.</p>
+    <h2 id="tcgModernAuthModalTitle" class="modern-auth-title" style="margin-top:4px">Profils &amp; sécurité locale</h2>
+    <p class="modern-auth-sub">Protégez vos classeurs par code PIN ou clé de liaison — vos données restent sur cet appareil. La connexion en ligne arrive dans une prochaine version.</p>
 
     <div id="tcgModernAuthActiveBadge" class="panel2" style="padding:10px 12px;border-radius:12px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
       <span class="small" id="tcgModernAuthActiveText">Profil actif : Collection Principale</span>
@@ -5565,9 +5565,9 @@ button.primary:active{
       </div>
     </div>
 
-    <div class="modern-auth-divider"><span>Je me connecte avec</span></div>
+    <div class="modern-auth-divider" hidden><span>Je me connecte avec</span></div>
 
-    <div class="social-pills-stack">
+    <div class="social-pills-stack" hidden>
       <button type="button" class="social-pill-btn fb" data-modal-social="facebook">
         <span class="sp-icon" aria-hidden="true">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="12" fill="#FFFFFF"/><path d="M15.12 12.65l.36-2.35h-2.25V8.77c0-.64.31-1.27 1.33-1.27h1.03V5.5s-.93-.16-1.82-.16c-1.86 0-3.08 1.13-3.08 3.17v1.79H8.62v2.35h2.07v5.69c.42.07.85.1 1.29.1.44 0 .87-.03 1.29-.1v-5.69h1.85z" fill="#1877F2"/></svg>
@@ -7357,7 +7357,7 @@ function renderCardGrid(root, list, showQuickSvg = false, showRank = false, rank
     if (p.conformal_q15 != null && p.conformal_q85 != null) {
       quantMetaParts.push(`[${Number(p.conformal_q15) >= 0 ? '+' : ''}${Number(p.conformal_q15).toFixed(0)}%;${Number(p.conformal_q85) >= 0 ? '+' : ''}${Number(p.conformal_q85).toFixed(0)}%]`);
     }
-    if (p.net_gain_prob_est != null && Number.isFinite(Number(p.net_gain_prob_est))) quantMetaParts.push(`P(gain) ${Math.round(Number(p.net_gain_prob_est) * 100)}%`);
+    if (p.net_gain_prob_est != null && Number.isFinite(Number(p.net_gain_prob_est))) quantMetaParts.push(`Gain scénario ~${Math.round(Number(p.net_gain_prob_est) * 100)}%`);
     else if (p.sortino != null && Number.isFinite(Number(p.sortino))) quantMetaParts.push(`Stabilité ${Number(p.sortino).toFixed(1)}`);
     const quantMetaTxt = (!isSold && p.potential != null && quantMetaParts.length) ? quantMetaParts.join(' · ') : '';
     const isSealed = (c.product_kind === 'sealed') || (window.TCGSealed && window.TCGSealed.isSealed(c));
@@ -7862,7 +7862,7 @@ function renderAll() {
     <div class="metric" style="--metric-color:var(--accent);--metric-bg:var(--cyan-soft);grid-column:1/-1">
       <div class="metric-head"><span class="small muted">Bienvenue dans ton archive</span><span class="metric-ico"><svg class="svg-ic"><use href="#i-sparkle"/></svg></span></div>
       <strong style="font-size:16px;line-height:1.3">Scanne ta première carte pour allumer ton tableau de bord</strong>
-      <span class="small muted">Valeur, cotes, potentiel +1 an et alertes se calculent automatiquement dès la première pièce.</span>
+      <span class="small muted">Valeur, cotes, scénario +1 an et alertes se calculent automatiquement dès la première pièce.</span>
       <div class="flex wrap" style="gap:8px;margin-top:8px">
         <button type="button" class="primary small" id="metricsEmptyScanBtn"><svg class="svg-ic sm"><use href="#i-scan"/></svg> Scanner une carte</button>
         <button type="button" class="ghost small" id="metricsEmptyCatalogBtn">Explorer le catalogue →</button>
@@ -11189,7 +11189,7 @@ function renderMarketScreenerTable(root, rows, netMode, horizon) {
           <th>#</th>
           <th data-msort="name" style="cursor:pointer">Référence${arrow('name')}</th>
           <th data-msort="price" style="cursor:pointer">Cours${arrow('price')}</th>
-          <th data-msort="potential" style="cursor:pointer">Potentiel (${hLbl})${arrow('potential')}</th>
+          <th data-msort="potential" style="cursor:pointer">Scénario (${hLbl})${arrow('potential')}</th>
           <th data-msort="net" style="cursor:pointer">Net (-12%)${arrow('net')}</th>
           <th>Cible (${hLbl})</th>
           <th data-msort="conviction" style="cursor:pointer">Fiabilité${arrow('conviction')}</th>
@@ -11358,7 +11358,7 @@ function filterAndRenderMarketResults() {
   if (marketViewMode === 'table') {
     const tablePool = tier ? scaled.filter(x => x.tier === tier).slice(0, limit) : scaled.slice(0, limit * 3);
     renderMarketScreenerTable(root, tablePool, netMode, horizon);
-    $('marketStatus').textContent = `Screener Tabulaire · ${tablePool.length} références (${scope === 'collection' ? 'Mon classeur' : (universe === 'Global' ? 'Tous univers' : universe)}) — Horizon ${hName}${sourceNote ? ' · ' + sourceNote : ''} · Potentiel théorique indicatif.`;
+    $('marketStatus').textContent = `Screener Tabulaire · ${tablePool.length} références (${scope === 'collection' ? 'Mon classeur' : (universe === 'Global' ? 'Tous univers' : universe)}) — Horizon ${hName}${sourceNote ? ' · ' + sourceNote : ''} · Scénario théorique indicatif, non mesuré.`;
     return;
   }
 
@@ -11834,7 +11834,7 @@ function openMobileFilterSheet(mode) {
       <div class="stack" style="gap:6px">
         <span class="eyebrow">TRIER PAR</span>
         <div class="filter-sheet-chips">
-          ${[['potential', 'Potentiel +1a ↓'], ['price_asc', 'Prix ↑'], ['price_desc', 'Prix ↓'], ['recent', 'Récent']].map(([k, lbl]) => `<button type="button" class="filter-sheet-chip${curS === k ? ' active' : ''}" data-fs-wsort="${k}">${lbl}</button>`).join('')}
+          ${[['potential', 'Scénario +1a ↓'], ['price_asc', 'Prix ↑'], ['price_desc', 'Prix ↓'], ['recent', 'Récent']].map(([k, lbl]) => `<button type="button" class="filter-sheet-chip${curS === k ? ' active' : ''}" data-fs-wsort="${k}">${lbl}</button>`).join('')}
         </div>
       </div>
       ${buildUnivHtml(curG === '' ? 'Global' : curG, 'fs-wgame')}`;
@@ -11926,7 +11926,7 @@ function openMobileFilterSheet(mode) {
       <div class="stack" style="gap:6px">
         <span class="eyebrow">TRIER LE COFFRE PAR</span>
         <div class="filter-sheet-chips">
-          ${[['value', 'Plus haute valeur €'], ['pnl', 'Plus-value €'], ['potential', 'Potentiel IA'], ['qty', 'Quantité en stock'], ['recent', 'Ajout récent']].map(([k, lbl]) => `<button type="button" class="filter-sheet-chip${curS === k ? ' active' : ''}" data-fs-vsrt="${k}">${lbl}</button>`).join('')}
+          ${[['value', 'Plus haute valeur €'], ['pnl', 'Plus-value €'], ['potential', 'Scénario indicatif'], ['qty', 'Quantité en stock'], ['recent', 'Ajout récent']].map(([k, lbl]) => `<button type="button" class="filter-sheet-chip${curS === k ? ' active' : ''}" data-fs-vsrt="${k}">${lbl}</button>`).join('')}
         </div>
       </div>
       <div class="stack" style="gap:6px">
@@ -13960,7 +13960,6 @@ function proWallMessage(kind) {
 }
 
 $('exportJsonBtn').onclick = async () => {
-  if (window.TCGPro && !window.TCGPro.requireFeature('full_export', proWallMessage('full_export'))) return;
   const jsonStr = await api('export_json_payload');
   const how = await saveTextFileSmart('classeur_tcg_quant_v12.json', jsonStr, 'application/json');
   toast(how === 'shared' ? 'Sauvegarde JSON prête — partage lancé.'
@@ -13968,10 +13967,9 @@ $('exportJsonBtn').onclick = async () => {
 };
 if ($('exportCsvBtn')) {
   $('exportCsvBtn').onclick = async () => {
-    if (window.TCGPro && !window.TCGPro.requireFeature('full_export', proWallMessage('full_export'))) return;
     const items = (data && Array.isArray(data.items)) ? data.items : [];
     const escCsv = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-    const hdr = ['Nom', 'Univers', 'Edition', 'Numero', 'Langue', 'Etat', 'Dossier', 'Statut', 'Quantite', 'Cout_EUR', 'Cote_EUR', 'Note_Theorique', 'Potentiel_Pct', 'Plus_Value_EUR'];
+    const hdr = ['Nom', 'Univers', 'Edition', 'Numero', 'Langue', 'Etat', 'Dossier', 'Statut', 'Quantite', 'Cout_EUR', 'Cote_EUR', 'Note_Theorique', 'Scenario_Pct', 'Plus_Value_EUR'];
     const rows = items.map(c => {
       const p = c.potential_index || {};
       const val = (c.status === 'sold') ? c.sold_price : (c.effective_price ?? c.price);
@@ -14282,7 +14280,7 @@ function renderTradeLotCardHtml(c, side, idx) {
       <img src="${esc(imgSrc)}" alt="" style="width:38px;height:52px;object-fit:contain;border-radius:5px;background:var(--panel);flex-shrink:0">
       <div style="min-width:0;flex:1">
         <div style="font-weight:800;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.full_name || 'Carte')}</div>
-        <div class="small muted">${esc(c.set_name || '')} · #${esc(c.card_num || '—')}${tr ? ` · Potentiel +${tr.toFixed(0)}%` : ''}</div>
+        <div class="small muted">${esc(c.set_name || '')} · #${esc(c.card_num || '—')}${tr ? ` · Scénario +${tr.toFixed(0)}%` : ''}</div>
       </div>
       <strong class="mono" style="font-size:13.5px">${fmtMoney(px)}</strong>
       <button type="button" data-rm-${side}="${idx}" class="ghost danger small" style="min-height:34px;min-width:34px;padding:4px 8px" aria-label="Retirer">✕</button>
@@ -14376,7 +14374,7 @@ function renderTradeVerdict() {
         <p class="small" style="margin:0;opacity:0.92">${esc(statusTheme.advice)}</p>
       </div>
       <div style="text-align:right" class="mono">
-        <div class="small" style="font-weight:700">Potentiel +1 an moyen</div>
+        <div class="small" style="font-weight:700">Scénario +1 an moyen</div>
         <div style="font-size:13px;font-weight:800">Cédé ${tGive >= 0 ? '+' : ''}${tGive.toFixed(1).replace('.', ',')}% vs Reçu ${tGet >= 0 ? '+' : ''}${tGet.toFixed(1).replace('.', ',')}%</div>
       </div>
     </div>
@@ -16389,10 +16387,12 @@ async function init() {
     let delta30Eur = 0;
     let bestMover = null;
     let bestPct = -999;
+    let measured = 0;
     owned.forEach(c => {
       const val = (Number(c.effective_price ?? c.price ?? 0) || 0) * Math.max(1, Number(c.quantity || 1));
-      const ch30 = Number(c.change30 ?? c.potential_index?.change30 ?? 3.2);
-      const safeCh = Number.isFinite(ch30) ? ch30 : 2.5;
+      const ch30 = Number(c.change30 ?? c.potential_index?.change30);
+      const safeCh = Number.isFinite(ch30) ? ch30 : 0;
+      if (Number.isFinite(ch30)) measured += 1;
       delta30Eur += val * (safeCh / (100 + safeCh));
       if (safeCh > bestPct && val > 0) {
         bestPct = safeCh;
@@ -16421,15 +16421,15 @@ async function init() {
     box.innerHTML = `
       <div class="morning-weather-banner">
         <div class="morning-weather-tile">
-          <span class="eyebrow" style="color:var(--patina)">${weatherIcon} MÉTÉO DU CLASSEUR (30 JOURS)</span>
-          <strong class="mono" style="font-size:16px;color:${delta30Eur >= 0 ? 'var(--patina)' : 'var(--amber)'}">${sign}${fmtMoney(delta30Eur)} sur 30j</strong>
-          <span class="small muted">Dynamique mensuelle estimée sur vos ${owned.length} référence(s).</span>
+          <span class="eyebrow" style="color:var(--patina)">${weatherIcon} MÉTÉO DU CLASSEUR · SCÉNARIO 30 J</span>
+          <strong class="mono" style="font-size:16px;color:${delta30Eur >= 0 ? 'var(--patina)' : 'var(--amber)'}">${measured ? `${sign}${fmtMoney(delta30Eur)} sur 30j` : 'Pas de données de tendance'}</strong>
+          <span class="small muted">Scénario indicatif calculé sur vos ${owned.length} référence(s) — non mesuré sur le marché.</span>
         </div>
         ${bestMover ? `
         <div class="morning-weather-tile">
           <span class="eyebrow" style="color:var(--gold)">🏆 PODIUM DYNAMIQUE</span>
           <strong style="font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(bestMover.full_name)}</strong>
-          <span class="small muted mono">${bestPct >= 0 ? '+' : ''}${bestPct.toFixed(1).replace('.', ',')} % sur 30j · Cote ${fmtMoney(bestMover.effective_price ?? bestMover.price ?? 0)}</span>
+          <span class="small muted mono">${bestPct >= 0 ? '+' : ''}${bestPct.toFixed(1).replace('.', ',')} % (scénario) · Cote ${fmtMoney(bestMover.effective_price ?? bestMover.price ?? 0)}</span>
         </div>` : ''}
         ${topSet ? `
         <div class="morning-weather-tile" style="cursor:pointer" id="weatherJumpFullSetTile">
@@ -16901,7 +16901,7 @@ async function init() {
           <div style="min-width:0;flex:1">
             <div class="flex wrap" style="gap:5px">
               <span class="pill" style="font-size:10px;padding:1px 6px">${esc(c.tcg)}</span>
-              <span class="pill green mono" style="font-size:10px;padding:1px 6px">+${p1y.toFixed(1).replace('.', ',')} % (1a)</span>
+              <span class="pill green mono" style="font-size:10px;padding:1px 6px">Sc. +${p1y.toFixed(1).replace('.', ',')} % (1a)</span>
             </div>
             <strong style="display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px">${esc(c.full_name)}</strong>
             <div class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.set_name)} · <span class="mono">${esc(c.card_num)}</span></div>
@@ -17037,12 +17037,15 @@ async function init() {
 
 <style id="tcgMobileA11yOverrides">
 @media (max-width:760px){
-  [style*="font-size:9px"],[style*="font-size:9.5px"],[style*="font-size:10px"],[style*="font-size:10.5px"],
-  [style*="font-size: 9px"],[style*="font-size: 9.5px"],[style*="font-size: 10px"],[style*="font-size: 10.5px"]{font-size:11px !important}
-  button[style*="min-height:28px"],button[style*="min-height:30px"],button[style*="min-height:32px"],button[style*="min-height:34px"],button[style*="min-height:36px"],button[style*="min-height:38px"],button[style*="min-height:40px"],
-  a[style*="min-height:28px"],a[style*="min-height:30px"],a[style*="min-height:32px"],a[style*="min-height:34px"],a[style*="min-height:36px"],a[style*="min-height:38px"],a[style*="min-height:40px"],
-  input[style*="min-height:28px"],input[style*="min-height:30px"],input[style*="min-height:32px"],input[style*="min-height:34px"],input[style*="min-height:36px"],input[style*="min-height:38px"],
-  select[style*="min-height:28px"],select[style*="min-height:30px"],select[style*="min-height:32px"],select[style*="min-height:34px"],select[style*="min-height:36px"],select[style*="min-height:38px"]{min-height:44px !important}
+  [style*="font-size:9px"],[style*="font-size:9.5px"],[style*="font-size:10px"],[style*="font-size:10.5px"],[style*="font-size:11px"],[style*="font-size:11.5px"],
+  [style*="font-size: 9px"],[style*="font-size: 9.5px"],[style*="font-size: 10px"],[style*="font-size: 10.5px"],[style*="font-size: 11px"],[style*="font-size: 11.5px"]{font-size:12px !important}
+  button[style*="min-height:20px"],button[style*="min-height:22px"],button[style*="min-height:24px"],button[style*="min-height:26px"],button[style*="min-height:28px"],button[style*="min-height:30px"],button[style*="min-height:32px"],button[style*="min-height:34px"],button[style*="min-height:36px"],button[style*="min-height:38px"],button[style*="min-height:40px"],
+  a[style*="min-height:20px"],a[style*="min-height:22px"],a[style*="min-height:24px"],a[style*="min-height:26px"],a[style*="min-height:28px"],a[style*="min-height:30px"],a[style*="min-height:32px"],a[style*="min-height:34px"],a[style*="min-height:36px"],a[style*="min-height:38px"],a[style*="min-height:40px"],
+  input[style*="min-height:20px"],input[style*="min-height:22px"],input[style*="min-height:24px"],input[style*="min-height:26px"],input[style*="min-height:28px"],input[style*="min-height:30px"],input[style*="min-height:32px"],input[style*="min-height:34px"],input[style*="min-height:36px"],input[style*="min-height:38px"],
+  select[style*="min-height:20px"],select[style*="min-height:22px"],select[style*="min-height:24px"],select[style*="min-height:26px"],select[style*="min-height:28px"],select[style*="min-height:30px"],select[style*="min-height:32px"],select[style*="min-height:34px"],select[style*="min-height:36px"],select[style*="min-height:38px"]{min-height:44px !important}
+  section[data-view="trade"] .trade-side-col .list-row [data-rm-give],
+  section[data-view="trade"] .trade-side-col .list-row [data-rm-get]{min-height:44px !important;min-width:44px !important;height:44px !important}
+  .vault-stepper button{min-width:40px !important;height:44px !important;min-height:44px !important}
   .card-action-btn{min-height:44px !important;height:44px !important}
   #binderPhysicalHeader .binder-pager-btn{width:40px !important;height:40px !important;min-height:40px !important}
   #marketUniverseStrip button{min-height:44px !important;padding-top:8px !important;padding-bottom:8px !important}
