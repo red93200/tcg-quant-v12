@@ -1,0 +1,11 @@
+# L'application fonctionne sans ces paquets (bibliothèque standard Python).
+# Pour extraire les archives historiques TCGCSV (.7z) sans binaire 7-Zip externe :
+# py7zr
+# Pour l'OCR local d'identification par photo (optionnel) :
+# Pillow
+# rapidocr-onnxruntime
+# Pour une fenêtre native Windows facultative :
+# pywebview
+# Pour reproduire les tests automatisés :
+# pytest
+# playwright (Chromium)

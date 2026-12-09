@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TCG Quant</string>
+    <string name="title_activity_main">TCG Quant</string>
+    <string name="package_name">app.tcgquant.classeur</string>
+    <string name="custom_url_scheme">app.tcgquant.classeur</string>
+</resources>

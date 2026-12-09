@@ -1,0 +1,15 @@
+name = "tcg-quant-watch"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# Observabilité : logs d'exécution gratuits (dashboard → Workers → Logs).
+# Permet de voir erreurs, exceptions et invocations en temps réel.
+[observability]
+enabled = true
+
+# Optionnel : restreindre l'accès avec une clé partagée.
+# Déploiement :  npx wrangler secret put WATCH_KEY
+# Puis dans l'app : la clé est envoyée via le header X-TCG-Watch-Key.
+# [vars]
+# WATCH_KEY = ""   # ne PAS mettre la clé ici en clair dans le repo

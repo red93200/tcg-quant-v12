@@ -1,0 +1,36 @@
+__pycache__/
+*.py[cod]
+node_modules/
+*.log
+
+# Artefacts de tests / captures
+RESULTATS_TESTS.json
+browser_results.json
+test_console.txt
+
+# Bundle mobile généré (régénéré par build_mobile_www.py + cap sync)
+mobile_store/www/
+mobile_store/android/app/src/main/assets/public/
+
+# Android / Gradle (complète mobile_store/android/.gitignore)
+mobile_store/android/.gradle/
+mobile_store/android/app/build/
+mobile_store/android/build/
+mobile_store/android/local.properties
+mobile_store/android/.idea/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# iOS / Xcode
+mobile_store/ios/App/Pods/
+mobile_store/ios/App/build/
+mobile_store/ios/DerivedData/
+mobile_store/ios/App/Podfile.lock
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

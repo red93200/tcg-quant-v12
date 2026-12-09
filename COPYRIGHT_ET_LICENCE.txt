@@ -1,0 +1,73 @@
+TCG QUANT — PROPRIÉTÉ INTELLECTUELLE, COPYRIGHT & LICENCE PROPRIÉTAIRE
+========================================================================
+
+© 2026 TCG Quant. Tous droits réservés.
+
+1. DROITS D'AUTEUR & CODE SOURCE
+-------------------------------
+L'ensemble des codes sources, architectures, interfaces graphiques, algorithmes
+d'évaluation optique (barème 1–10), moteurs économétriques (ForecastEngine),
+bases structurées et ressources visuelles propres à TCG Quant est protégé par
+les lois françaises et internationales relatives à la propriété intellectuelle
+et au droit d'auteur (notamment articles L.111-1, L.112-2 et L.122-6 du Code
+de la propriété intellectuelle).
+
+Toute reproduction, copie totale ou partielle, décompilation, désassemblage,
+rétro-ingénierie, extraction automatisée, modification ou redistribution
+commerciale/non-commerciale du code ou de ses binaires (APK/AAB/WebView) sans
+autorisation écrite préalable de l'éditeur est strictement interdite.
+
+2. PROTECTIONS TECHNIQUES INTÉGRÉES
+----------------------------------
+- Couche native Android Release compilée avec R8 (obfuscation et réduction du
+  bytecode Java/Kotlin natif et retrait des journaux de débogage).
+- Bundle applicatif Web/Capacitor (`mobile_store/www/`) compacté et minifié au
+  moment de l'assemblage (`build_mobile_www.py`), avec isolation côté serveur/ETL
+  du moteur économétrique Python (`export_r2_snapshot.py`).
+- Inspection WebView distante strictement désactivée en production
+  (`WebView.setWebContentsDebuggingEnabled(false)`).
+- Vérification d'intégrité de signature APK et blocage du mode débogage illégal
+  en release (`TCGAndroidBridge`).
+- Conformité Play Store : suppression explicite de `AD_ID` (zéro publicité),
+  `allowBackup="false"`, `usesCleartextTraffic="false"`.
+
+3. MARQUES & UNIVERS TIERS (NON-AFFILIATION)
+--------------------------------------------
+TCG Quant est une application indépendante de gestion de collection et
+d'aide théorique à la décision. Elle n'est ni affiliée, ni sponsorisée, ni
+certifiée par The Pokémon Company / Creatures / GAME FREAK, Hasbro / Wizards
+of the Coast (Magic: The Gathering, My Little Pony), Konami (Yu-Gi-Oh!),
+Bandai (One Piece, Dragon Ball Super, Digimon), Disney / Ravensburger
+(Lorcana), Lucasfilm / Fantasy Flight Games (Star Wars: Unlimited), Equinox
+(Altered), Legend Story Studios (Flesh & Blood), Riot Games (Riftbound) ou
+Kayou. Tous les noms et visuels officiels restent la propriété de leurs
+détenteurs respectifs.
+
+4. POLITIQUE « ZÉRO HOTLINK » STORE MOBILE & FAN CONTENT
+--------------------------------------------------------
+- Version Google Play Store (`store_safe_mode=True`) : aucune image sous droit
+  d'auteur n'est embarquée ni hotlinkée depuis des CDN tiers (exclusion
+  notamment de `images.ygoprodeck.com`, `images.pokemontcg.io` et
+  `tcgplayer-cdn.tcgplayer.com`). L'application affiche uniquement les fiches
+  d'archive vectorielles SVG originales de TCG Quant ainsi que les photos
+  prises localement par l'utilisateur sur son appareil.
+- Magic: The Gathering (Scryfall) : contenu de fans non officiel autorisé
+  gratuitement en vertu de la Wizards of the Coast Fan Content Policy, non
+  approuvé ni produit par Wizards of the Coast. Les données soumises aux
+  politiques Fan Content gratuites (Scryfall, Lorcast / Disney Lorcana
+  Community Code Policy) restent accessibles gratuitement sans mur payant.
+
+5. LICENCES OPEN-SOURCE TIERCES & ATTRIBUTIONS (MIT)
+----------------------------------------------------
+Les composants tiers suivants sont intégrés conformément à leurs licences MIT :
+- Capacitor (`@capacitor/core`, `@capacitor/android`, `@capacitor/camera`,
+  `@capacitor/filesystem`, `@capacitor/share`) — Copyright (c) Ionic / Drifty Co.
+- `@capacitor-community/sqlite` — Copyright (c) Capacitor Community Contributors.
+- TCGdex API / Data (`api.tcgdex.net`) — Licence MIT, Copyright (c) TCGdex.
+- Frankfurter API / BCE (`api.frankfurter.dev`) — Licence MIT (taux indicatifs BCE).
+- YGOPRODeck API (Desktop local, usage hors hotlink) — données fournies par YGOPRODeck.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of those MIT-licensed third-party dependencies, subject to inclusion of their
+copyright and permission notices above (sans préjudice de la licence
+propriétaire exclusive s'appliquant au code original de TCG Quant).

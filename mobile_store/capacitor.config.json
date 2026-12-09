@@ -1,0 +1,21 @@
+{
+  "appId": "app.tcgquant.classeur",
+  "appName": "TCG Quant",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "capacitor",
+    "allowNavigation": [
+      "accounts.google.com",
+      "oauth2.googleapis.com"
+    ]
+  },
+  "plugins": {
+    "CapacitorSQLite": {
+      "iosDatabaseLocation": "Library/CapacitorDatabase",
+      "iosIsEncryption": true,
+      "androidIsEncryption": true
+    }
+  }
+}

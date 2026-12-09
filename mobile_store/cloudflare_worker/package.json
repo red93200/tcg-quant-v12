@@ -1,0 +1,16 @@
+{
+  "name": "cloudflare_worker",
+  "version": "1.0.0",
+  "description": "Fetch des pages produits TCG depuis les IP Cloudflare, avec cache et allowlist\r stricte. Remplace `r.jina.ai` / `allorigins` pour les boutiques qui bloquent les\r IP mobiles, sans envoyer les URLs à des tiers.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  }
+}

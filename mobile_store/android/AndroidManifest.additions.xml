@@ -1,0 +1,24 @@
+<!-- Extraits obligatoires à fusionner dans android/app/src/main/AndroidManifest.xml (targetSdk 35) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <!-- Conformité RGPD / Kids / Play Console Data Safety : suppression explicite de tout ID publicitaire -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+
+    <application
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="app.tcgquant.classeur" android:host="oauth2callback" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

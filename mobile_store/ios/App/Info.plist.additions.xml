@@ -1,0 +1,20 @@
+<!-- Extraits obligatoires à fusionner dans ios/App/App/Info.plist (Xcode) -->
+<key>NSCameraUsageDescription</key>
+<string>TCG Quant utilise l'appareil photo uniquement en local sur votre appareil pour scanner vos cartes et mesurer leur centrage.</string>
+<key>NSPhotoLibraryUsageDescription</key>
+<string>TCG Quant accède à la photo choisie pour effectuer l'inspection optique locale et générer le rapport PDF.</string>
+<key>NSPhotoLibraryAddUsageDescription</key>
+<string>TCG Quant enregistre sur votre appareil vos rapports d'inspection PDF et sauvegardes JSON.</string>
+<key>ITSAppUsesNonExemptEncryption</key>
+<false/>
+<key>CFBundleURLTypes</key>
+<array>
+	<dict>
+		<key>CFBundleURLName</key>
+		<string>app.tcgquant.classeur</string>
+		<key>CFBundleURLSchemes</key>
+		<array>
+			<string>app.tcgquant.classeur</string>
+		</array>
+	</dict>
+</array>

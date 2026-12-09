@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Politique de Confidentialité, RGPD &amp; Mentions Play Store — TCG Quant</title>
+  <style>
+    body{font-family:system-ui,-apple-system,sans-serif;max-width:820px;margin:32px auto;padding:0 18px;line-height:1.6;color:#111827;background:#F6F8FB}
+    h1,h2{font-family:Georgia,serif;color:#0F172A}
+    .card{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;padding:18px 22px;margin:16px 0;box-shadow:0 2px 10px rgba(15,23,42,.04)}
+    code{background:#F1F5F9;padding:2px 6px;border-radius:5px;font-size:.92em}
+    table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+    th,td{padding:8px 10px;border-bottom:1px solid #E2E8F0;text-align:left;vertical-align:top}
+    th{background:#F8FAFC;font-weight:700}
+    .pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700;background:#ECFDF5;color:#047857;border:1px solid #A7F3D0}
+  </style>
+</head>
+<body>
+  <span class="pill">0 Publicité · 0 Traceur · Conforme Google Play Data Safety</span>
+  <h1>Politique de Confidentialité RGPD &amp; Sécurité — TCG Quant</h1>
+  <p><strong>Dernière mise à jour :</strong> 22 novembre 2026 · <strong>Contact Support / DPO :</strong> <a href="mailto:contact@tcg-quant.app">contact@tcg-quant.app</a></p>
+
+  <div class="card">
+    <h2>1. Principe de minimisation stricte (Art. 5.1.c RGPD)</h2>
+    <p>TCG Quant fonctionne prioritairement <strong>100 % hors-ligne sur votre appareil</strong> dans un stockage local privé. Vous pouvez utiliser tout le classeur sans créer de compte et sans transmettre aucune donnée personnelle.</p>
+    <ul>
+      <li><strong>Aucune publicité</strong> : 0 bannière, 0 vidéo publicitaire, 0 SDK publicitaire, identifiant publicitaire <code>AD_ID</code> explicitement supprimé (<code>tools:node="remove"</code>).</li>
+      <li><strong>Connexion Google (OAuth2 / OIDC) ou Compte Direct (optionnels)</strong> : après votre <strong>consentement RGPD explicite</strong>, seul un identifiant pseudonymisé non réversible (<code>HMAC-SHA256</code> / <code>SHA-256</code> salé) et un repère masqué (ex. <code>j***t@gmail.com</code>) sont enregistrés localement. L’adresse e-mail complète, la liste de contacts, les photos Google et les jetons OAuth bruts ne sont ni conservés ni transmis ou revendus à des tiers.</li>
+      <li><strong>Sécurité des secrets</strong> : les mots de passe / codes PIN sont hachés localement via <code>scrypt</code> (Desktop) ou <code>PBKDF2-SHA256 (120 000 itérations, sel aléatoire)</code> sur Android/iOS, avec verrouillage progressif anti-force brute.</li>
+      <li><strong>Caméra &amp; Inspection Optique</strong> : vos photos sont analysées localement en mémoire vive uniquement pour calculer la note théorique 1–10 et générer vos fiches/PDF. Aucune image n’est envoyée sur un serveur tiers.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>2. Suppression de compte &amp; Droit à l’oubli (Exigence Google Play Store &amp; Art. 17 RGPD)</h2>
+    <p>Tout utilisateur ayant créé un compte Direct ou lié un compte Google peut exercer ses droits instantanément depuis l’application (<strong>Réglages → Gestion des Profils / RGPD</strong>) :</p>
+    <ul>
+      <li><strong>Retrait du consentement / Dissociation</strong> : bouton <em>« Dissocier »</em> sur chaque profil lié (supprime immédiatement la liaison Google/Direct tout en conservant vos cartes hors-ligne si vous le souhaitez).</li>
+      <li><strong>Suppression ciblée du compte</strong> : bouton <em>« Supprimer le compte »</em> sur la carte de profil (efface le compte, son empreinte pseudonymisée, son secret haché et les données associées).</li>
+      <li><strong>Effacement intégral (Droit à l’oubli)</strong> : bouton <em>« Réinitialiser toutes mes données »</em> (confirmation <code>EFFACER</code> — supprime base locale, profils, alertes et régénère les clés cryptographiques locales).</li>
+      <li><strong>Portabilité (Art. 20 RGPD)</strong> : bouton <em>« Portabilité RGPD (JSON) »</em> et export JSON/CSV.</li>
+      <li><strong>Demande externe</strong> : en cas de désinstallation, écrivez à <a href="mailto:contact@tcg-quant.app">contact@tcg-quant.app</a> avec pour objet <em>« Suppression compte TCG Quant »</em> (aucune donnée cloud nominative n’étant conservée sur nos serveurs).</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>3. Tableau de déclaration Google Play « Sécurité des données » (Data Safety)</h2>
+    <table>
+      <thead>
+        <tr><th>Catégorie de donnée</th><th>Collectée / Partagée à des tiers ?</th><th>Usage &amp; Chiffrement</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Identifiant de compte (Google / Direct)</td><td>Localement uniquement · <strong>Non partagé</strong></td><td>Pseudonymisé localement (HMAC/SHA-256) après consentement explicite ; supprimable à tout moment.</td></tr>
+        <tr><td>Photos / Caméra (Scanner carte)</td><td>Traitée en RAM locale · <strong>Non envoyée</strong></td><td>Reconnaissance et mesure optique du centrage sur l’appareil uniquement.</td></tr>
+        <tr><td>Identifiant publicitaire (AD_ID)</td><td><strong>Non collecté (Supprimé)</strong></td><td>Application garantie 100 % sans publicité.</td></tr>
+        <tr><td>Forfait mensuel &amp; Dons ponctuels (Play Billing)</td><td>Gérés par Google Play Billing</td><td>Forfait mensuel symbolique « L’Atelier d’Archiviste » à 1,00 € TTC / mois sans engagement (fonctions locales avancées) et dons ponctuels uniques (one-shot) traités exclusivement via Google Play.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>4. Forfait Mensuel Symbolique (1,00 € / mois), Dons Ponctuels Uniques, Copyright &amp; Protection du code</h2>
+    <p><strong>Modèle économique transparent (0 pub · base gratuite intégrale) :</strong> L’accès au classeur principal, à la wishlist, à l’analyse de marché sur les 12 univers, à la bourse 1-contre-1, aux 5 premiers essais d’analyse optique et à toutes les données communautaires gratuites (<em>Fan Content</em>) reste <strong>100 % libre et gratuit</strong>. Sur Android Play Store, le <strong>Forfait mensuel symbolique à 1,00 € TTC / mois sans engagement (résiliable en 1 clic via Google Play Billing)</strong> débloque les fonctions utilitaires locales avancées qui font la différence (Scan/Gradation 1–10 illimités, export PDF optique, multi-classeurs, paniers d’échange multi-lots, alertes illimitées, exports JSON/CSV et thème Vitrine de nuit). Un espace séparé permet d’effectuer un <strong>don ponctuel unique (one-shot : 2 €, 5 €, 10 € ou montant libre saisissable &gt; 10 €)</strong> sans aucun renouvellement automatique.</p>
+    <p><strong>Copyright © 2026 TCG Quant :</strong> le code source, les algorithmes d’analyse optique et quantitative, l’interface et les assets propres sont protégés par le droit d’auteur. Toute copie, décompilation ou redistribution non autorisée est interdite.</p>
+  </div>
+
+  <div class="card">
+    <h2>5. Politique « Zéro Hotlink » Store, Fan Content &amp; Licences Open-Source (MIT)</h2>
+    <ul>
+      <li><strong>Zéro hotlinking d’images tierces sur Android Play Store</strong> : la build mobile affiche les fiches vectorielles SVG originales TCG Quant ainsi que les photos capturées localement par l’utilisateur sur son appareil (aucun appel hotlink vers des CDN d’images sous droit d’auteur).</li>
+      <li><strong>Non-affiliation &amp; Fan Content Policies</strong> : application indépendante sans affiliation avec Pokémon / Nintendo / TPCi, Wizards of the Coast (MTG — usage communautaire gratuit conforme <em>Wizards Fan Content Policy</em>), Ravensburger / Disney (Lorcana — <em>Community Code Policy</em>), Konami / YGOPRODeck, Bandai, Equinox, Legend Story Studios, Riot Games ou Kayou.</li>
+      <li><strong>Attributions Open-Source (MIT)</strong> : <code>@capacitor/core</code>, <code>@capacitor/android</code>, <code>@capacitor/camera</code>, <code>@capacitor/filesystem</code>, <code>@capacitor/share</code> (Copyright Ionic / Drifty Co.), <code>@capacitor-community/sqlite</code> (Copyright Contributors), <code>TCGdex</code> (Licence MIT) et taux BCE via <code>Frankfurter</code> (Licence MIT).</li>
+    </ul>
+  </div>
+
+<section style="margin-top:18px;padding:14px;border:1px solid #d6cbb5;border-radius:10px">
+  <h2 style="margin-top:0;font-size:16px">Propriété intellectuelle &amp; Politique Fan Content</h2>
+  <p style="margin:0;font-size:13.5px;line-height:1.5">
+    L’accès aux référentiels publics d’éditions et d’informations sur les jeux de cartes reste gratuit.
+    L’abonnement optionnel et les dons ponctuels financent exclusivement les outils logiciels d’organisation
+    (classeurs multiples, suivi d’état optique indicatif, génération PDF hors-ligne et alertes).
+    Les condensats <code>HMAC-SHA256</code> constituent une mesure de <strong>pseudonymisation et minimisation</strong> au sens du RGPD.
+  </p>
+</section>
+
+</body>
+</html>
