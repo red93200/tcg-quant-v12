@@ -23,11 +23,8 @@ mobile_store/android/.idea/
 *.keystore
 *.jks
 
-# iOS / Xcode
-mobile_store/ios/App/Pods/
-mobile_store/ios/App/build/
-mobile_store/ios/DerivedData/
-mobile_store/ios/App/Podfile.lock
+# iOS / Xcode (scaffolding généré par cap sync — cible Android uniquement)
+mobile_store/ios/
 
 # OS / IDE
 .DS_Store

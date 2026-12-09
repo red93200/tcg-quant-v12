@@ -2345,6 +2345,41 @@
     };
   }
 
+  async function nativeRecognizeText(dataUrl) {
+    const b = window.TCGAndroidBridge;
+    if (!b) return null;
+    if (typeof b.recognizeTextBase64Async === 'function') {
+      return await new Promise((resolve) => {
+        const id = 'ocr_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
+        window.__tcgOcrCallbacks = window.__tcgOcrCallbacks || {};
+        const timer = setTimeout(() => {
+          delete window.__tcgOcrCallbacks[id];
+          resolve(null);
+        }, 20000);
+        window.__tcgOcrCallbacks[id] = (res) => {
+          clearTimeout(timer);
+          delete window.__tcgOcrCallbacks[id];
+          resolve(res);
+        };
+        window.__tcgOcrResolve = window.__tcgOcrResolve || ((cbId, obj) => {
+          const cb = (window.__tcgOcrCallbacks || {})[cbId];
+          if (cb) cb(JSON.stringify(obj));
+        });
+        try {
+          b.recognizeTextBase64Async(dataUrl, id);
+        } catch (e) {
+          clearTimeout(timer);
+          delete window.__tcgOcrCallbacks[id];
+          resolve(null);
+        }
+      });
+    }
+    if (typeof b.recognizeTextBase64 === 'function') {
+      try { return b.recognizeTextBase64(dataUrl); } catch (e) { return null; }
+    }
+    return null;
+  }
+
   async function inspectImageClientHints(dataUrl) {
     const out = {
       isFullArtVisual: false, clientOcrText: '', clientLang: null, clientVariant: null,
@@ -2455,10 +2490,10 @@
       }
       let ocrRawLines = [];
       let ocrRawBlocks = [];
-      if (window.TCGAndroidBridge && typeof window.TCGAndroidBridge.recognizeTextBase64 === 'function') {
+      const mlRaw = await nativeRecognizeText(dataUrl);
+      if (mlRaw) {
         try {
-          const mlRaw = window.TCGAndroidBridge.recognizeTextBase64(dataUrl);
-          const ml = mlRaw ? JSON.parse(mlRaw) : null;
+          const ml = JSON.parse(mlRaw);
           if (ml && ml.ok && Array.isArray(ml.lines) && ml.lines.length) {
             ocrRawLines = ml.lines.map(s => String(s || '').trim()).filter(Boolean);
             ocrRawBlocks = Array.isArray(ml.blocks) ? ml.blocks : [];

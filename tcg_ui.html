@@ -4025,7 +4025,7 @@ button.primary:active{
     <div id="gradingSlabResult" hidden></div>
   </section>
 
-  <!-- 4. MARCHÉ & POTENTIEL -->
+  <!-- 4. MARCHÉ & SCÉNARIOS -->
   <section data-view="analysis" hidden>
     <div class="spread wrap market-head-block" style="margin-bottom:10px">
       <div>
@@ -5663,7 +5663,7 @@ button.primary:active{
     </div>
     <ul class="small" style="margin:0;padding-left:18px;line-height:1.55">
       <li>Scanner optique, pré-analyse Fake &amp; gradation 1–10 illimités</li>
-      <li>Rapports PDF d’inspection optique + exports JSON / CSV complets</li>
+      <li>Rapports PDF d’inspection optique archivables</li>
       <li>Multi-classeurs illimités, Bourse multi-lots, Alertes illimitées &amp; Thème nuit</li>
     </ul>
     <p class="small muted">Le classeur principal, la recherche catalogue, l’analyse de marché et toutes les données <em>Fan Content</em> (MTG, Lorcana, Pokémon, Yu-Gi-Oh!) restent 100 % gratuits. Abonnement géré par <strong>Google Play Billing</strong>.</p>
@@ -14149,7 +14149,7 @@ function renderWishlistSection() {
     kpiBox.innerHTML = `
       <div class="metric"><span class="eyebrow">CIBLES EN WISHLIST</span><strong class="mono">${allWish.length}</strong><small class="muted">Cartes &amp; coffrets suivis</small></div>
       <div class="metric"><span class="eyebrow">BUDGET TOTAL ESTIMÉ</span><strong class="mono">${fmtMoney(totalBudget)}</strong><small class="muted">Aux cotes de référence</small></div>
-      <div class="metric"><span class="eyebrow">POTENTIEL MOYEN (+1 AN)</span><strong class="mono" style="color:var(--patina)">${avgPot >= 0 ? '+' : ''}${avgPot.toFixed(1).replace('.', ',')} %</strong><small class="muted">Croissance théorique</small></div>
+      <div class="metric"><span class="eyebrow">SCÉNARIO MOYEN (+1 AN)</span><strong class="mono" style="color:var(--patina)">${avgPot >= 0 ? '+' : ''}${avgPot.toFixed(1).replace('.', ',')} %</strong><small class="muted">Croissance théorique</small></div>
       <div class="metric"><span class="eyebrow">CIBLE PRIORITAIRE</span><strong style="font-size:15px">${esc(bestCard ? bestCard.full_name : 'Aucune cible')}</strong><small class="muted">${bestCard ? `Cote ${fmtMoney(itemPriceEur(bestCard))}` : 'Ajoutez depuis le Marché ou Catalogue'}</small></div>
     `;
   }
@@ -14290,12 +14290,8 @@ function renderTradeLotCardHtml(c, side, idx) {
 function renderTradeVerdict() {
   const panel = $('tradeAnalyzerPanel');
   if (!panel) return;
-  const giveLot = tradeState.giveIds.length
-    ? tradeState.giveIds.map(findTradeCardById).filter(Boolean)
-    : ($('tradeGiveSelect')?.value && findTradeCardById($('tradeGiveSelect').value) ? [findTradeCardById($('tradeGiveSelect').value)] : []);
-  const getLot = tradeState.getIds.length
-    ? tradeState.getIds.map(findTradeCardById).filter(Boolean)
-    : ($('tradeGetSelect')?.value && findTradeCardById($('tradeGetSelect').value) ? [findTradeCardById($('tradeGetSelect').value)] : []);
+  const giveLot = tradeState.giveIds.map(findTradeCardById).filter(Boolean);
+  const getLot = tradeState.getIds.map(findTradeCardById).filter(Boolean);
   const customGive = Math.max(0, Number(String($('tradeGiveCustomEur')?.value || '0').replace(',', '.')) || 0);
   const customGet = Math.max(0, Number(String($('tradeGetCustomEur')?.value || '0').replace(',', '.')) || 0);
   const modePct = Math.max(10, Math.min(100, Number($('tradeModeSelect')?.value || 100)));
@@ -14305,7 +14301,6 @@ function renderTradeVerdict() {
       ? giveLot.map((c, idx) => renderTradeLotCardHtml(c, 'give', idx)).join('')
       : '<div class="small muted">Aucune carte dans le lot cédé.</div>';
     $('tradeGiveList').querySelectorAll('[data-rm-give]').forEach(b => b.onclick = () => {
-      if (!tradeState.giveIds.length && giveLot.length) tradeState.giveIds = giveLot.map(c => String(c.entry_id));
       tradeState.giveIds.splice(Number(b.dataset.rmGive), 1);
       renderTradeVerdict();
     });
@@ -14315,7 +14310,6 @@ function renderTradeVerdict() {
       ? getLot.map((c, idx) => renderTradeLotCardHtml(c, 'get', idx)).join('')
       : '<div class="small muted">Aucune carte dans le lot reçu.</div>';
     $('tradeGetList').querySelectorAll('[data-rm-get]').forEach(b => b.onclick = () => {
-      if (!tradeState.getIds.length && getLot.length) tradeState.getIds = getLot.map(c => String(c.entry_id));
       tradeState.getIds.splice(Number(b.dataset.rmGet), 1);
       renderTradeVerdict();
     });
@@ -14335,6 +14329,14 @@ function renderTradeVerdict() {
   if ($('tradeGetTotal')) $('tradeGetTotal').textContent = fmtMoney(getTotal);
   const vBox = $('tradeVerdictBox');
   if (!vBox) return;
+
+  if (!giveLot.length && !getLot.length && !customGive && !customGet) {
+    vBox.style.background = 'var(--panel2)';
+    vBox.style.borderColor = 'var(--line)';
+    vBox.style.color = 'var(--text)';
+    vBox.innerHTML = '<p class="small muted" style="margin:0">Ajoutez des cartes aux lots « Je cède » et « Je reçois » pour obtenir le verdict d’équilibre.</p>';
+    return;
+  }
 
   // Feu tricolore : VERT (Gagnant > +3%), JAUNE (Équilibré ou perte légère entre -8% et +3%), ROUGE (Perdant < -8%)
   let statusTheme = null;
@@ -17073,6 +17075,9 @@ async function init() {
   aside.sidebar nav button{font-size:11px !important}
   section[data-view="watch"] .radar-prod-btn{min-height:40px !important}
   .ring small{font-size:10px !important}
+  .omni-chip-strip button,.vault-chip-strip button{min-height:44px !important;height:auto !important;padding:9px 14px !important}
+  section[data-view="trade"] .trade-side-add-btn{min-height:44px !important}
+  .small{font-size:12px !important}
 
   /* Cockpit Fintech mobile unifié (sans empilement lourd) */
   section[data-view="overview"]:has(#metricsEmptyScanBtn) .hero{display:none !important}
@@ -17117,7 +17122,7 @@ async function init() {
         <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:20px">
           <div class="flex" style="gap:12px;align-items:flex-start">
             <div style="width:42px;height:42px;border-radius:12px;background:color-mix(in srgb,var(--accent,#0E7C90) 18%,transparent);display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0">📷</div>
-            <div><strong style="font-size:14px">Scanne une carte</strong><div class="small muted" style="margin-top:2px">L'IA lit nom, numéro et extension — identification en ligne pour tous les univers.</div></div>
+            <div><strong style="font-size:14px">Scanne une carte</strong><div class="small muted" style="margin-top:2px">Le scanner OCR lit nom, numéro et extension — identification en ligne pour les univers pris en charge.</div></div>
           </div>
           <div class="flex" style="gap:12px;align-items:flex-start">
             <div style="width:42px;height:42px;border-radius:12px;background:color-mix(in srgb,var(--patina,#34D399) 15%,transparent);display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0">📁</div>
@@ -17125,7 +17130,7 @@ async function init() {
           </div>
           <div class="flex" style="gap:12px;align-items:flex-start">
             <div style="width:42px;height:42px;border-radius:12px;background:color-mix(in srgb,#DFA950 15%,transparent);display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0">📈</div>
-            <div><strong style="font-size:14px">Suis le marché & gradue</strong><div class="small muted" style="margin-top:2px">Cotes, potentiel et analyse optique 1–10 avec PDF archivé.</div></div>
+            <div><strong style="font-size:14px">Suis le marché & gradue</strong><div class="small muted" style="margin-top:2px">Cotes, scénarios et analyse optique 1–10 avec PDF archivé.</div></div>
           </div>
         </div>
         <button type="button" id="tcgOnboardScanBtn" class="primary" style="width:100%;min-height:52px;font-size:15.5px;font-weight:800;border-radius:14px">📷 Scanner ma première carte</button>

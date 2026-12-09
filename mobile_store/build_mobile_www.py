@@ -82,6 +82,7 @@ MOBILE_BRIDGE_SHIM = """<script>
   };
   // --- Persistance : SQLite natif (write-behind) + localStorage en repli web ---
   const CAP_SQLITE_KEY = 'main_state_v1';
+  const CAP_SQLITE_DB = 'tcg_quant_v12.db';
   const __defaultMobileState = () => ({
     active_profile_id: 'default',
     display_currency: 'EUR',
@@ -108,44 +109,64 @@ MOBILE_BRIDGE_SHIM = """<script>
   };
   let __memState = null;
   let __storeBackend = 'local';
-  let __storeDb = null;
+  let __storeSq = null;
   let __storeWriteTimer = null;
   let __storeWriteChain = Promise.resolve();
   const __persistNow = () => {
-    if (__storeBackend !== 'sqlite' || !__storeDb) return Promise.resolve(false);
+    if (__storeBackend !== 'sqlite' || !__storeSq) return Promise.resolve(false);
     const snapshot = JSON.stringify(__memState || loadState());
-    __storeWriteChain = __storeWriteChain.then(() => __storeDb.execute({
-      statement: 'INSERT OR REPLACE INTO kv_store (k, v) VALUES (?, ?);',
-      values: [CAP_SQLITE_KEY, snapshot]
-    })).then(() => true).catch(() => { __storeBackend = 'local'; return false; });
+    __storeWriteChain = __storeWriteChain.then(() => __storeSq.executeSet({
+      database: CAP_SQLITE_DB,
+      set: [{ statement: 'INSERT OR REPLACE INTO kv_store (k, v) VALUES (?, ?);', values: [CAP_SQLITE_KEY, snapshot] }],
+      transaction: true,
+      readonly: false
+    })).then(() => true).catch(() => { __storeBackend = 'local'; __storeSq = null; return false; });
     return __storeWriteChain;
   };
   const __storeReady = (async () => {
     const sq = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorSQLite;
     if (!sq || typeof sq.createConnection !== 'function') return;
     try {
-      const db = await sq.createConnection({ database: 'tcg_quant_v12.db', encrypted: false, mode: 'no-encryption', version: 1, readonly: false });
-      if (db && typeof db.open === 'function') await db.open();
-      if (!db || typeof db.execute !== 'function' || typeof db.query !== 'function') return;
-      await db.execute({ statement: 'CREATE TABLE IF NOT EXISTS kv_store (k TEXT PRIMARY KEY, v TEXT NOT NULL);', values: [] });
-      const probe = await db.query({ statement: 'SELECT v FROM kv_store WHERE k = ?', values: [CAP_SQLITE_KEY] });
+      try {
+        const hasSecret = (typeof sq.isSecretStored === 'function') ? await sq.isSecretStored() : null;
+        if (!hasSecret || !hasSecret.result) {
+          const rnd = new Uint8Array(24);
+          if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(rnd);
+          else for (let i = 0; i < rnd.length; i++) rnd[i] = Math.floor(Math.random() * 256);
+          const pass = Array.from(rnd).map(b => b.toString(16).padStart(2, '0')).join('');
+          await sq.setEncryptionSecret({ passphrase: pass });
+        }
+      } catch (e) {}
+      for (const mode of ['secret', 'encryption', 'no-encryption']) {
+        try {
+          await sq.createConnection({ database: CAP_SQLITE_DB, version: 1, encrypted: mode !== 'no-encryption', mode: mode, readonly: false });
+          await sq.open({ database: CAP_SQLITE_DB, readonly: false });
+          await sq.execute({ database: CAP_SQLITE_DB, statements: 'CREATE TABLE IF NOT EXISTS kv_store (k TEXT PRIMARY KEY, v TEXT NOT NULL);', transaction: false, readonly: false });
+          __storeSq = sq;
+          break;
+        } catch (e) {
+          try { if (typeof sq.closeConnection === 'function') await sq.closeConnection({ database: CAP_SQLITE_DB, readonly: false }); } catch (e2) {}
+        }
+      }
+      if (!__storeSq) { __storeBackend = 'local'; return; }
+      const probe = await sq.query({ database: CAP_SQLITE_DB, statement: 'SELECT v FROM kv_store WHERE k = ?', values: [CAP_SQLITE_KEY], readonly: false });
       const rows = (probe && (probe.values || probe.rows)) || [];
       const row = rows[0];
       if (row && row.v) {
         try { __memState = __normalizeState(JSON.parse(row.v)); } catch(e) {}
-        __storeDb = db; __storeBackend = 'sqlite';
+        __storeBackend = 'sqlite';
         return;
       }
       const legacy = __readLegacyLocal();
       if (legacy) {
         __memState = legacy;
-        __storeDb = db; __storeBackend = 'sqlite';
+        __storeBackend = 'sqlite';
         await __persistNow();
         try { localStorage.removeItem(CAP_STORE_KEY); } catch(e) {}
         return;
       }
-      __storeDb = db; __storeBackend = 'sqlite';
-    } catch(e) { __storeBackend = 'local'; __storeDb = null; }
+      __storeBackend = 'sqlite';
+    } catch(e) { __storeBackend = 'local'; __storeSq = null; }
   })();
   try {
     window.addEventListener('pagehide', () => {

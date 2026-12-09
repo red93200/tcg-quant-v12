@@ -361,12 +361,13 @@ class TestQuantV115Corrections(unittest.TestCase):
         self.assertEqual(b_close['net_potential'], Q.net_after_fees(b_close['potential']))
         self.assertEqual(b_close['net_potential_1y'], Q.net_after_fees(b_close['potential_1y']))
 
-        self.assertIn('V11.5', b_close['model_label'])
+        self.assertIn('V15', b_close['model_label'])
         self.assertNotIn('V11.3', b_close['model_label'])
         self.assertNotIn('V11.3', b_close['basis'])
         self.assertNotIn('Conviction', b_close['basis'])
         self.assertNotIn('Conviction', b_close['validation'])
-        self.assertIn('Densité des données', b_close['basis'])
+        self.assertIn('Densité', b_close['model_label'])
+        self.assertIn('N_eff', b_close['basis'])
         self.assertIn('conviction', b_close)
 
     def test_09_directory_cm_lru_lock_pokevalue_purge_fx_fallback_and_open_shop(self):

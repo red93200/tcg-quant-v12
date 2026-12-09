@@ -28,6 +28,8 @@ import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import androidx.annotation.NonNull;
 import androidx.core.graphics.Insets;
@@ -194,6 +196,30 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public String recognizeTextBase64(String dataUrl) {
+            return runOcrPipeline(dataUrl);
+        }
+
+        private final ExecutorService ocrExecutor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "tcg-ocr");
+            t.setDaemon(true);
+            return t;
+        });
+
+        @JavascriptInterface
+        public void recognizeTextBase64Async(String dataUrl, String callbackId) {
+            final String safeId = (callbackId == null) ? "" : callbackId.replaceAll("[^A-Za-z0-9_]", "");
+            ocrExecutor.execute(() -> {
+                final String result = runOcrPipeline(dataUrl);
+                runOnUiThread(() -> {
+                    WebView wv = (getBridge() != null) ? getBridge().getWebView() : null;
+                    if (wv != null) {
+                        wv.evaluateJavascript("if(window.__tcgOcrResolve){window.__tcgOcrResolve('" + safeId + "'," + result + ");}", null);
+                    }
+                });
+            });
+        }
+
+        private String runOcrPipeline(String dataUrl) {
             JSONObject out = new JSONObject();
             try {
                 if (dataUrl == null || dataUrl.isEmpty()) {

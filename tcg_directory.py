@@ -85,6 +85,8 @@ class Directory:
         payload = {
             'version': 'v12.5-store-snapshot',
             'generated_at': now(),
+            'price_basis': 'curated_static_catalog_not_live_market',
+            'prices_frozen': True,
             'mode': 'store_zero_hotlink_safe' if not include_external_images else 'cdn_store_safe',
             'image_policy': 'local_svg_and_user_scans_only' if not include_external_images else 'external_cdn',
             'cards_count': len(cards),
