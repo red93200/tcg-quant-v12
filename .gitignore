@@ -31,3 +31,5 @@ mobile_store/ios/
 Thumbs.db
 .idea/
 .vscode/
+
+tools/market_cache/

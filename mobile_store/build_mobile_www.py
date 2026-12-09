@@ -42,6 +42,45 @@ MOBILE_BRIDGE_SHIM = """<script>
         .catch(() => {});
     }, 1800);
   }
+
+  // Prix MESURÉS (snapshot quotidien multi-sources) fusionnés dans le catalogue local
+  const __measuredIndex = () => {
+    try {
+      const raw = localStorage.getItem('tcg_r2_latest_snapshot_v1');
+      if (!raw) return null;
+      const snap = JSON.parse(raw);
+      if (!snap || !Array.isArray(snap.items) || !snap.items.length) return null;
+      const mp = new Map();
+      snap.items.forEach(it => {
+        if (!it) return;
+        const k = [it.tcg, String(it.full_name || '').toLowerCase(), String(it.card_num || '').toLowerCase()].join('|');
+        mp.set(k, it);
+      });
+      return { map: mp, at: snap.at || '' };
+    } catch (e) { return null; }
+  };
+  window.__tcgMeasuredCount = 0;
+  const __mergeMeasuredInto = (snapJson) => {
+    const mm = __measuredIndex();
+    if (!mm || !snapJson || !Array.isArray(snapJson.cards)) return;
+    let n = 0;
+    snapJson.cards.forEach(c => {
+      if (!c || c.measured) return;
+      const k = [c.tcg, String(c.full_name || '').toLowerCase(), String(c.card_num || '').toLowerCase()].join('|');
+      const it = mm.map.get(k);
+      if (it && Number(it.price_eur) > 0) {
+        c.price = Number(it.price_eur);
+        c.measured = true;
+        c.measured_at = it.measured_at || mm.at;
+        c.price_source = it.source || '';
+        if (Number(it.avg30) > 0) c.ch30_measured = ((c.price - Number(it.avg30)) / Number(it.avg30)) * 100;
+        if (Number(it.avg7) > 0) c.avg7 = Number(it.avg7);
+        if (Number(it.avg30) > 0) c.avg30 = Number(it.avg30);
+        n++;
+      }
+    });
+    window.__tcgMeasuredCount = n;
+  };
   const CAP_STORE_KEY = 'tcg_quant_mobile_v12_state';
   const THEO_DISCLAIMER = 'Aide théorique à la décision fondée sur l’observation statistique des dernières années — ce résultat est indicatif et ne garantit aucune valeur ou performance future.';
   const stripImages = (val) => {
@@ -1304,7 +1343,7 @@ MOBILE_BRIDGE_SHIM = """<script>
           const isManualQuery = Boolean(ocrMeta.manualQuery);
           const expectedCard = (eid != null && eid !== '') ? (st.items.find(x => x.entry_id === Number(eid)) || null) : null;
           if (!__snapCache) {
-            try { const r = await fetch('./catalog_snapshot_store.json'); __snapCache = await r.json(); } catch(e) { __snapCache = { cards: [] }; }
+            try { const r = await fetch('./catalog_snapshot_store.json'); __snapCache = await r.json(); __mergeMeasuredInto(__snapCache); } catch(e) { __snapCache = { cards: [] }; }
           }
           const normMob = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');
           const cleanStem = hint.replace(/\\.[a-z0-9]{2,5}$/i, '').replace(/[_\\-.]+/g, ' ').trim();
@@ -2381,7 +2420,7 @@ MOBILE_BRIDGE_SHIM = """<script>
           }
           if (!edCards.length) {
             if (!__snapCache) {
-              try { const r = await fetch('./catalog_snapshot_store.json'); __snapCache = await r.json(); } catch(e) { __snapCache = { cards: [] }; }
+              try { const r = await fetch('./catalog_snapshot_store.json'); __snapCache = await r.json(); __mergeMeasuredInto(__snapCache); } catch(e) { __snapCache = { cards: [] }; }
             }
             const nameNorm = normEd(edName);
             const gidNorm = normEd(edGid);
@@ -2411,7 +2450,7 @@ MOBILE_BRIDGE_SHIM = """<script>
         }
         if (m === 'autocomplete_search' || m === 'fast_card_lookup' || m === 'start_search' || m === 'search_cards' || m === 'catalogue_cards') {
           if (!__snapCache) {
-            try { const r = await fetch('./catalog_snapshot_store.json'); __snapCache = await r.json(); } catch(e) { __snapCache = { cards: [] }; }
+            try { const r = await fetch('./catalog_snapshot_store.json'); __snapCache = await r.json(); __mergeMeasuredInto(__snapCache); } catch(e) { __snapCache = { cards: [] }; }
           }
           const scoreFn = typeof window.smartMatchScore === 'function'
             ? window.smartMatchScore
@@ -2828,6 +2867,13 @@ def build():
         'release_radar_verified_on': RADAR_VERIFIED_ON,
     }, ensure_ascii=False).replace('</', '<\\/')
     watch_meta_script = f'<script>window.__WATCH_STATIC_META__ = {watch_meta_json};</script>\n'
+    # URL du snapshot de prix mesurés quotidien (GitHub Pages / R2) — mobile_store/measured_snapshot_url.txt
+    snap_url = ''
+    url_file = ROOT / 'mobile_store' / 'measured_snapshot_url.txt'
+    if url_file.is_file():
+        snap_url = url_file.read_text(encoding='utf-8').strip()
+    if snap_url.startswith('https://'):
+        watch_meta_script += f'<script>window.__TCG_R2_SNAPSHOT_URL__ = {json.dumps(snap_url)};</script>\n'
     # Injecte le shim mobile AVANT le script principal de tcg_ui.html pour éviter tout fetch('/api/...') sur Capacitor.
     if '</head>' in html:
         html = html.replace('</head>', watch_meta_script + MOBILE_BRIDGE_SHIM + '\n</head>', 1)
