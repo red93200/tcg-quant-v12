@@ -14,186 +14,286 @@
  */
 (function () {
   'use strict';
-  const VERSION = 'geometry-2.0';
+  const VERSION = 'geometry-2.1-multi';
   const RATIO = 63 / 88;
   const MAX_IMG_W = 1600;
   const MAX_IMG_H = 2200;
   const MANDATORY_BANNER = 'Aide à la décision optique (1–10) — repère non certifiant pour préparer vos envois, échanges et achats.';
 
   // ═══════════════════════════════════════════════════════════════════════════════
-  // CONFIGURATION DE GRADATION PAR UNIVERS
-  // Chaque univers a un layout unique (coins, centrage, zones de référence).
-  // Ces paramètres sont basés sur les standards réels de chaque jeu.
+  // CONFIGURATION DE GRADATION SPÉCIFIQUE PAR UNIVERS (12 TCG)
+  // Chaque jeu possède son ratio physique, son type de bordure (claire/noire/fine),
+  // sa fenêtre de détection de cadre et ses tolérances de centrage.
   // ═══════════════════════════════════════════════════════════════════════════════
   const UNIVERSE_GRADING_CONFIG = {
-    // ═══════════════════════════════════════════════════════════════════════════════
-    // POKÉMON — Layout standard : art centré, nom en haut, stats en bas
-    // ═══════════════════════════════════════════════════════════════════════════════
     'Pokemon': {
       name: 'Pokémon',
-      description: 'Layout standard avec art centré, HP en haut gauche, attaques en bas',
-      // Zone d'extraction des coins (pourcentage de la largeur/hauteur depuis le coin)
-      cornerWidthPct: 0.16,   // 16% de la largeur depuis le bord
-      cornerHeightPct: 0.13,  // 13% de la hauteur depuis le bord
-      // Seuils de centrage (pire ratio G/D ou H/B en %)
-      centering: {
-        perfect: 52,      // ≤ 52/48 = 10.0
-        excellent: 55,   // ≤ 55/45 = 9.5
-        good: 58,        // ≤ 58/42 = 9.0
-        standard: 60     // ≤ 60/40 = 8.5
-      },
-      // Zones d'échantillonnage des bords (pourcentage depuis le bord)
-      edgeSampleInset: 0.08,  // 8% d'inset pour éviter les coins
-      // Zéro d'inset pour le blanchiment (pourcentage depuis le coin vers l'intérieur)
-      whiteningRefInset: 0.26,  // 26% du coin vers l'intérieur pour la référence de couleur
-      whiteningSampleInset: 0.52, // 52% du coin vers l'intérieur pour l'échantillon
-      // Poids des sous-notes dans la note finale
-      subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
-    },
-
-    // ═══════════════════════════════════════════════════════════════════════════════
-    // YU-GI-OH! — Layout compact : titre en haut, stats ATK/DEF en bas gauche
-    // ═══════════════════════════════════════════════════════════════════════════════
-    'Yu-Gi-Oh!': {
-      name: 'Yu-Gi-Oh!',
-      description: 'Layout compact avec titre en haut, effet texte, ATK/DEF en bas',
-      // Les coins sont plus proches du centre car le cadre d'effet réduit l'espace
-      cornerWidthPct: 0.14,
-      cornerHeightPct: 0.12,
-      // Yu-Gi-Oh tolère légèrement plus de décentrage (cadre plus compact)
-      centering: {
-        perfect: 54,
-        excellent: 57,
-        good: 60,
-        standard: 62
-      },
-      edgeSampleInset: 0.07,
-      whiteningRefInset: 0.28,
-      whiteningSampleInset: 0.54,
-      subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
-    },
-
-    // ═══════════════════════════════════════════════════════════════════════════════
-    // ONE PIECE — Layout art-dominant : illustration occupe presque toute la carte
-    // ═══════════════════════════════════════════════════════════════════════════════
-    'One Piece': {
-      name: 'One Piece',
-      description: 'Layout art-dominant avec personnages en grand, texte minimal',
-      // Les coins sont à mi-chemin (art très large)
-      cornerWidthPct: 0.15,
-      cornerHeightPct: 0.14,
-      // One Piece a un centrage critique (les visages sont sensibles au décalage)
-      centering: {
-        perfect: 53,
-        excellent: 56,
-        good: 59,
-        standard: 61
-      },
-      edgeSampleInset: 0.09,
-      whiteningRefInset: 0.25,
-      whiteningSampleInset: 0.50,
-      subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
-    },
-
-    // ═══════════════════════════════════════════════════════════════════════════════
-    // MAGIC: THE GATHERING — Layout classique : mana cost haut gauche, texte en bas
-    // ═══════════════════════════════════════════════════════════════════════════════
-    'Magic: The Gathering': {
-      name: 'Magic: The Gathering',
-      description: 'Layout classique avec mana cost en haut gauche, texte en bas',
+      description: 'Format 63×88 mm · bordure grise/jaune au recto, dos bleu sombre',
+      cardRatio: 63 / 88,
+      borderStyle: 'light_or_yellow',
+      darkBackBorder: true,
+      borderSearchMinPct: 0.015,
+      borderSearchMaxPct: 0.195,
       cornerWidthPct: 0.16,
       cornerHeightPct: 0.13,
-      // MTG a des standards très stricts (compétitif)
-      centering: {
-        perfect: 52,
-        excellent: 55,
-        good: 58,
-        standard: 60
-      },
+      centering: { perfect: 52, excellent: 55, good: 58, standard: 60 },
       edgeSampleInset: 0.08,
+      surfaceBandStart: 0.032,
+      surfaceBandEnd: 0.064,
       whiteningRefInset: 0.26,
       whiteningSampleInset: 0.52,
       subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
     },
-
-    // ═══════════════════════════════════════════════════════════════════════════════
-    // LORCANA — Layout vertical : titre en haut, art très vertical
-    // ═══════════════════════════════════════════════════════════════════════════════
-    'Lorcana': {
-      name: 'Lorcana',
-      description: 'Layout vertical avec titre en haut, art très vertical',
-      cornerWidthPct: 0.15,
-      cornerHeightPct: 0.14,
-      centering: {
-        perfect: 53,
-        excellent: 56,
-        good: 59,
-        standard: 61
-      },
+    'Magic: The Gathering': {
+      name: 'Magic: The Gathering',
+      description: 'Format 63×88 mm · bordure noire/blanche, cadre bas spécifique, dos marron sombre',
+      cardRatio: 63 / 88,
+      borderStyle: 'dark_black',
+      darkBackBorder: true,
+      borderSearchMinPct: 0.014,
+      borderSearchMaxPct: 0.155,
+      cornerWidthPct: 0.16,
+      cornerHeightPct: 0.13,
+      centering: { perfect: 52, excellent: 55, good: 58, standard: 60 },
       edgeSampleInset: 0.08,
-      whiteningRefInset: 0.25,
-      whiteningSampleInset: 0.50,
+      surfaceBandStart: 0.026,
+      surfaceBandEnd: 0.056,
+      whiteningRefInset: 0.26,
+      whiteningSampleInset: 0.52,
       subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
     },
-
-    // ═══════════════════════════════════════════════════════════════════════════════
-    // FLESH AND BLOOD — Layout très vertical : texte en bas, art en haut
-    // ═══════════════════════════════════════════════════════════════════════════════
-    'Flesh and Blood': {
-      name: 'Flesh and Blood',
-      description: 'Layout très vertical avec texte en bas, art en haut',
+    'Yu-Gi-Oh!': {
+      name: 'Yu-Gi-Oh!',
+      description: 'Format 59×86 mm (Japanese Small) · bordure fine grise, dos marron sombre',
+      cardRatio: 59 / 86,
+      borderStyle: 'thin_frame',
+      darkBackBorder: true,
+      borderSearchMinPct: 0.012,
+      borderSearchMaxPct: 0.145,
       cornerWidthPct: 0.14,
       cornerHeightPct: 0.12,
-      centering: {
-        perfect: 54,
-        excellent: 57,
-        good: 60,
-        standard: 62
-      },
+      centering: { perfect: 54, excellent: 57, good: 60, standard: 62 },
       edgeSampleInset: 0.07,
+      surfaceBandStart: 0.022,
+      surfaceBandEnd: 0.048,
       whiteningRefInset: 0.28,
       whiteningSampleInset: 0.54,
       subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
     },
-
-    // ═══════════════════════════════════════════════════════════════════════════════
-    // DEFAULT — Fallback pour les univers non listés
-    // ═══════════════════════════════════════════════════════════════════════════════
+    'One Piece': {
+      name: 'One Piece',
+      description: 'Format 63×88 mm · art dominant & bordure fine, dos bleu/rouge sombre',
+      cardRatio: 63 / 88,
+      borderStyle: 'art_dominant',
+      darkBackBorder: true,
+      borderSearchMinPct: 0.014,
+      borderSearchMaxPct: 0.160,
+      cornerWidthPct: 0.15,
+      cornerHeightPct: 0.14,
+      centering: { perfect: 53, excellent: 56, good: 59, standard: 61 },
+      edgeSampleInset: 0.09,
+      surfaceBandStart: 0.026,
+      surfaceBandEnd: 0.055,
+      whiteningRefInset: 0.25,
+      whiteningSampleInset: 0.50,
+      subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
+    },
+    'Lorcana': {
+      name: 'Disney Lorcana',
+      description: 'Format 63×88 mm · bordure noire/encre, dos violet sombre',
+      cardRatio: 63 / 88,
+      borderStyle: 'dark_black',
+      darkBackBorder: true,
+      borderSearchMinPct: 0.014,
+      borderSearchMaxPct: 0.160,
+      cornerWidthPct: 0.15,
+      cornerHeightPct: 0.14,
+      centering: { perfect: 53, excellent: 56, good: 59, standard: 61 },
+      edgeSampleInset: 0.08,
+      surfaceBandStart: 0.026,
+      surfaceBandEnd: 0.056,
+      whiteningRefInset: 0.25,
+      whiteningSampleInset: 0.50,
+      subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
+    },
+    'Flesh and Blood': {
+      name: 'Flesh and Blood',
+      description: 'Format 63×88 mm · bordure noire classique, dos sombre',
+      cardRatio: 63 / 88,
+      borderStyle: 'dark_black',
+      darkBackBorder: true,
+      borderSearchMinPct: 0.014,
+      borderSearchMaxPct: 0.155,
+      cornerWidthPct: 0.14,
+      cornerHeightPct: 0.12,
+      centering: { perfect: 54, excellent: 57, good: 60, standard: 62 },
+      edgeSampleInset: 0.07,
+      surfaceBandStart: 0.026,
+      surfaceBandEnd: 0.055,
+      whiteningRefInset: 0.28,
+      whiteningSampleInset: 0.54,
+      subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
+    },
+    'Digimon': {
+      name: 'Digimon Card Game',
+      description: 'Format 63×88 mm · art large, bordure fine blanche/noire',
+      cardRatio: 63 / 88,
+      borderStyle: 'art_dominant',
+      darkBackBorder: true,
+      borderSearchMinPct: 0.014,
+      borderSearchMaxPct: 0.160,
+      cornerWidthPct: 0.15,
+      cornerHeightPct: 0.13,
+      centering: { perfect: 53, excellent: 56, good: 59, standard: 61 },
+      edgeSampleInset: 0.08,
+      surfaceBandStart: 0.026,
+      surfaceBandEnd: 0.055,
+      whiteningRefInset: 0.26,
+      whiteningSampleInset: 0.52,
+      subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
+    },
+    'Star Wars': {
+      name: 'Star Wars: Unlimited',
+      description: 'Format 63×88 mm · bordure noire/sombre',
+      cardRatio: 63 / 88,
+      borderStyle: 'dark_black',
+      darkBackBorder: true,
+      borderSearchMinPct: 0.014,
+      borderSearchMaxPct: 0.160,
+      cornerWidthPct: 0.15,
+      cornerHeightPct: 0.13,
+      centering: { perfect: 53, excellent: 56, good: 59, standard: 61 },
+      edgeSampleInset: 0.08,
+      surfaceBandStart: 0.026,
+      surfaceBandEnd: 0.056,
+      whiteningRefInset: 0.26,
+      whiteningSampleInset: 0.52,
+      subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
+    },
+    'Dragon Ball': {
+      name: 'Dragon Ball Fusion World',
+      description: 'Format 63×88 mm · art dominant & foil',
+      cardRatio: 63 / 88,
+      borderStyle: 'art_dominant',
+      darkBackBorder: true,
+      borderSearchMinPct: 0.014,
+      borderSearchMaxPct: 0.165,
+      cornerWidthPct: 0.15,
+      cornerHeightPct: 0.13,
+      centering: { perfect: 53, excellent: 56, good: 59, standard: 61 },
+      edgeSampleInset: 0.08,
+      surfaceBandStart: 0.026,
+      surfaceBandEnd: 0.055,
+      whiteningRefInset: 0.26,
+      whiteningSampleInset: 0.52,
+      subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
+    },
+    'Altered': {
+      name: 'Altered',
+      description: 'Format 63×88 mm · art dominant avec bande faction',
+      cardRatio: 63 / 88,
+      borderStyle: 'art_dominant',
+      darkBackBorder: true,
+      borderSearchMinPct: 0.014,
+      borderSearchMaxPct: 0.165,
+      cornerWidthPct: 0.15,
+      cornerHeightPct: 0.13,
+      centering: { perfect: 53, excellent: 56, good: 59, standard: 61 },
+      edgeSampleInset: 0.08,
+      surfaceBandStart: 0.026,
+      surfaceBandEnd: 0.056,
+      whiteningRefInset: 0.26,
+      whiteningSampleInset: 0.52,
+      subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
+    },
+    'MLP': {
+      name: 'My Little Pony (Kayou)',
+      description: 'Format 63×88 mm · art étendu & foil',
+      cardRatio: 63 / 88,
+      borderStyle: 'art_dominant',
+      darkBackBorder: false,
+      borderSearchMinPct: 0.014,
+      borderSearchMaxPct: 0.170,
+      cornerWidthPct: 0.15,
+      cornerHeightPct: 0.13,
+      centering: { perfect: 54, excellent: 57, good: 60, standard: 62 },
+      edgeSampleInset: 0.08,
+      surfaceBandStart: 0.026,
+      surfaceBandEnd: 0.056,
+      whiteningRefInset: 0.26,
+      whiteningSampleInset: 0.52,
+      subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
+    },
+    'Riftbound': {
+      name: 'Riftbound',
+      description: 'Format 63×88 mm · art dominant & cadre sombre',
+      cardRatio: 63 / 88,
+      borderStyle: 'dark_black',
+      darkBackBorder: true,
+      borderSearchMinPct: 0.014,
+      borderSearchMaxPct: 0.165,
+      cornerWidthPct: 0.15,
+      cornerHeightPct: 0.13,
+      centering: { perfect: 53, excellent: 56, good: 59, standard: 61 },
+      edgeSampleInset: 0.08,
+      surfaceBandStart: 0.026,
+      surfaceBandEnd: 0.056,
+      whiteningRefInset: 0.26,
+      whiteningSampleInset: 0.52,
+      subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
+    },
     'default': {
-      name: 'Standard (fallback)',
-      description: 'Paramètres génériques pour univers non documentés',
+      name: 'Standard (63×88 mm)',
+      description: 'Paramètres standards pour cartes 63×88 mm',
+      cardRatio: 63 / 88,
+      borderStyle: 'light_or_yellow',
+      darkBackBorder: true,
+      borderSearchMinPct: 0.015,
+      borderSearchMaxPct: 0.185,
       cornerWidthPct: 0.16,
       cornerHeightPct: 0.13,
-      centering: {
-        perfect: 52,
-        excellent: 55,
-        good: 58,
-        standard: 60
-      },
+      centering: { perfect: 52, excellent: 55, good: 58, standard: 60 },
       edgeSampleInset: 0.08,
+      surfaceBandStart: 0.030,
+      surfaceBandEnd: 0.062,
       whiteningRefInset: 0.26,
       whiteningSampleInset: 0.52,
       subgradeWeights: { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 }
     }
   };
 
-  // ═══════════════════════════════════════════════════════════════════════════════
-  // Helper : récupère la configuration de gradation pour un univers donné
-  // ═══════════════════════════════════════════════════════════════════════════════
   function getUniverseConfig(game) {
-    const normalizedGame = (game || 'Pokemon').trim();
+    const normalizedGame = String(game || 'Pokemon').trim();
     const keyMap = {
       'pokemon': 'Pokemon',
+      'pokémon': 'Pokemon',
       'yugioh': 'Yu-Gi-Oh!',
       'yu-gi-oh': 'Yu-Gi-Oh!',
       'yu-gi-oh!': 'Yu-Gi-Oh!',
       'one piece': 'One Piece',
       'onepiece': 'One Piece',
+      'op': 'One Piece',
       'magic: the gathering': 'Magic: The Gathering',
+      'magic': 'Magic: The Gathering',
       'mtg': 'Magic: The Gathering',
       'lorcana': 'Lorcana',
+      'disney lorcana': 'Lorcana',
       'flesh and blood': 'Flesh and Blood',
-      'fab': 'Flesh and Blood'
+      'flesh & blood': 'Flesh and Blood',
+      'fab': 'Flesh and Blood',
+      'digimon': 'Digimon',
+      'digimon card game': 'Digimon',
+      'star wars': 'Star Wars',
+      'star wars: unlimited': 'Star Wars',
+      'swu': 'Star Wars',
+      'dragon ball': 'Dragon Ball',
+      'dragon ball fusion world': 'Dragon Ball',
+      'dbs': 'Dragon Ball',
+      'altered': 'Altered',
+      'mlp': 'MLP',
+      'my little pony': 'MLP',
+      'my little pony (kayou)': 'MLP',
+      'riftbound': 'Riftbound'
     };
     const key = keyMap[normalizedGame.toLowerCase()] || normalizedGame;
     return UNIVERSE_GRADING_CONFIG[key] || UNIVERSE_GRADING_CONFIG['default'];
@@ -624,7 +724,8 @@
     return best;
   }
 
-  function inferQuad(srcCanvas) {
+  function inferQuad(srcCanvas, targetRatio) {
+    const cardRatio = targetRatio || RATIO;
     const sw = srcCanvas.width, sh = srcCanvas.height;
     const sf = Math.min(1, 430 / sw, 600 / sh);
     const w = Math.max(80, Math.round(sw * sf)), h = Math.max(112, Math.round(sh * sf));
@@ -647,13 +748,13 @@
       const bw = c.maxx - c.minx + 1, bh = c.maxy - c.miny + 1;
       const xr = bw / w, yr = bh / h;
       const relativeArea = c.area / (w * h);
-      const aspectDifference = Math.abs(c.ar - RATIO);
+      const aspectDifference = Math.abs(c.ar - cardRatio);
       // Le masque générique (fond vs carte entière) est privilégié pour ne pas rogner une illustration bleue/jaune interne
       const confidence = clamp(0.78 - (aspectDifference * 0.85) + (relativeArea * 0.24) - (mode === 'generic' ? 0 : 0.06), 0, 0.96);
       return {...c, bw, bh, bboxArea: bw * bh, mode, confidence, relativeArea, coverage: xr * yr};
     }).filter(Boolean);
 
-    const genCand = rawCands.find(c => c.mode === 'generic' && Math.abs(c.ar - RATIO) < 0.14);
+    const genCand = rawCands.find(c => c.mode === 'generic' && Math.abs(c.ar - cardRatio) < 0.14);
     const candidates = rawCands.filter(c => {
       if (genCand && c.mode !== 'generic') {
         const insideGeneric = c.minx >= genCand.minx + 2 && c.maxx <= genCand.maxx - 2 && c.miny >= genCand.miny + 2 && c.maxy <= genCand.maxy - 2;
@@ -671,7 +772,7 @@
       return {quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], confidence: best.confidence, reason: 'Contour ' + best.mode, method: 'automatique'};
     }
 
-    const gradQuad = detectGradientQuad(srcCanvas);
+    const gradQuad = detectGradientQuad(srcCanvas, cardRatio);
     if (gradQuad) {
       return {
         quad: gradQuad.quad,
@@ -681,7 +782,7 @@
       };
     }
 
-    const fullQuad = fullFrameFallbackQuad(srcCanvas);
+    const fullQuad = fullFrameFallbackQuad(srcCanvas, cardRatio);
     return {
       quad: fullQuad.quad,
       confidence: fullQuad.confidence,
@@ -716,7 +817,8 @@
     return a.map(v => v[8]);
   }
 
-  function warp(srcCanvas, quad) {
+  function warp(srcCanvas, quad, targetRatio) {
+    const cardRatio = targetRatio || RATIO;
     const top = Math.hypot(quad[1][0] - quad[0][0], quad[1][1] - quad[0][1]);
     const bot = Math.hypot(quad[2][0] - quad[3][0], quad[2][1] - quad[3][1]);
     const sideL = Math.hypot(quad[3][0] - quad[0][0], quad[3][1] - quad[0][1]);
@@ -725,8 +827,8 @@
     if (top < 40 || bot < 40 || side < 55) {
       throw new Error('Zone sélectionnée trop petite pour extraire la carte.');
     }
-    const width = clamp(Math.round(Math.min((top + bot) / 2, side * RATIO)), 180, 680);
-    const height = Math.round(width / RATIO);
+    const width = clamp(Math.round(Math.min((top + bot) / 2, side * cardRatio)), 180, 680);
+    const height = Math.round(width / cardRatio);
     const sctx = srcCanvas.getContext('2d', {willReadFrequently: true});
     const src = sctx.getImageData(0, 0, srcCanvas.width, srcCanvas.height), sd = src.data;
     const canvas = document.createElement('canvas');
@@ -753,7 +855,8 @@
     return {canvas, ctx, pixels: d, width, height, source_width: Math.min(top, bot), source_height: Math.min(sideL, sideR)};
   }
 
-  function detectGradientQuad(srcCanvas) {
+  function detectGradientQuad(srcCanvas, targetRatio) {
+    const cardRatio = targetRatio || RATIO;
     const sw = srcCanvas.width, sh = srcCanvas.height;
     const scale = Math.min(1, 220 / Math.max(sw, sh));
     const dw = Math.max(48, Math.round(sw * scale)), dh = Math.max(64, Math.round(sh * scale));
@@ -819,7 +922,7 @@
     const ar = cw / Math.max(1, ch);
     if (cw < sw * 0.36 || ch < sh * 0.40 || ar < 0.50 || ar > 0.92) return null;
     if (ar > 0.80) {
-      const targetW = ch * RATIO;
+      const targetW = ch * cardRatio;
       const diff = (cw - targetW) / 2;
       minX += diff * 0.5;
       maxX -= diff * 0.5;
@@ -831,16 +934,17 @@
     };
   }
 
-  function fullFrameFallbackQuad(srcCanvas) {
+  function fullFrameFallbackQuad(srcCanvas, targetRatio) {
+    const cardRatio = targetRatio || RATIO;
     const sw = srcCanvas.width, sh = srcCanvas.height;
     const frameAr = sw / Math.max(1, sh);
     let insetX = Math.round(sw * 0.018);
     let insetY = Math.round(sh * 0.018);
     if (frameAr > 0.82) {
-      const targetW = sh * 0.94 * RATIO;
+      const targetW = sh * 0.94 * cardRatio;
       insetX = Math.max(insetX, Math.round((sw - targetW) / 2));
     } else if (frameAr < 0.58) {
-      const targetH = (sw * 0.94) / RATIO;
+      const targetH = (sw * 0.94) / cardRatio;
       insetY = Math.max(insetY, Math.round((sh - targetH) / 2));
     }
     return {
@@ -901,10 +1005,11 @@
     };
   }
 
-  function computePrintCoherence(warped, centering, qm) {
+  function computePrintCoherence(warped, centering, qm, targetRatio) {
+    const cardRatio = targetRatio || RATIO;
     const {width: w, height: h, source_width: sw, source_height: sh} = warped;
     const measuredAr = sw && sh ? (sw / Math.max(1, sh)) : (w / Math.max(1, h));
-    const arDev = Math.abs(measuredAr - RATIO) / RATIO;
+    const arDev = Math.abs(measuredAr - cardRatio) / cardRatio;
     const arPct = Math.round(clamp(100 - arDev * 160, 70, 100));
     const centBal = centering && centering.horizontal != null && centering.vertical != null
       ? Math.max(Math.abs(centering.horizontal - 50), Math.abs(centering.vertical - 50))
@@ -915,7 +1020,7 @@
     return {
       coherence_pct: clamp(coherencePct, 65, 100),
       aspect_fidelity_pct: arPct,
-      ratio_label: arPct >= 90 ? '63×88 mm conforme' : 'Léger angle perspective',
+      ratio_label: arPct >= 90 ? (cardRatio < 0.70 ? '59×86 mm conforme' : '63×88 mm conforme') : 'Léger angle perspective',
       status: coherencePct >= 86 ? 'Impression cohérente' : 'Tolérance modérée'
     };
   }
@@ -923,28 +1028,41 @@
   function qualityMetrics(warped) {
     const {pixels: d, width: w, height: h} = warped;
     const vals = [];
-    let lap = 0, lap2 = 0, n = 0, bright = 0;
+    let lap = 0, lap2 = 0, n = 0, bright = 0, total = 0;
     const lum = (x, y) => { const i = (y * w + x) * 4; return 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; };
-    for (let y = Math.round(h * 0.08); y < h * 0.92; y += 4) {
-      for (let x = Math.round(w * 0.08); x < w * 0.92; x += 4) {
-        const c = lum(x, y), v = 4 * c - lum(x - 2, y) - lum(x + 2, y) - lum(x, y - 2) - lum(x, y + 2);
+    const step = (w > 480 || h > 640) ? 3 : 2;
+    for (let y = Math.round(h * 0.08); y < h * 0.92; y += step) {
+      for (let x = Math.round(w * 0.08); x < w * 0.92; x += step) {
+        total++;
+        const k = (y * w + x) * 4;
+        const isGlare = d[k] > 248 && d[k + 1] > 248 && d[k + 2] > 248;
+        if (isGlare) {
+          bright++;
+          continue; // Ne pas laisser les reflets holo brûlés gonfler artificiellement le score de netteté
+        }
+        const c = lum(x, y);
+        const v = 4 * c - lum(x - 1, y) - lum(x + 1, y) - lum(x, y - 1) - lum(x, y + 1);
         const av = Math.abs(v);
         vals.push(av);
         lap += v; lap2 += v * v; n++;
-        const k = (y * w + x) * 4;
-        if (d[k] > 249 && d[k + 1] > 249 && d[k + 2] > 249) bright++;
       }
     }
-    const variance = lap2 / Math.max(1, n) - (lap / Math.max(1, n)) ** 2;
+    const variance = n > 20 ? Math.max(0, lap2 / n - (lap / n) ** 2) : 0;
     vals.sort((a, b) => a - b);
     const p88 = vals.length ? vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.88))] : 0;
-    const sharp = Math.max(variance, p88 * 1.45);
-    return {sharpness: Math.round(sharp * 10) / 10, glare_pct: Math.round(1000 * bright / Math.max(1, n)) / 10};
+    const sharp = Math.max(variance, p88 * 1.25);
+    return {
+      sharpness: Math.round(sharp * 10) / 10,
+      glare_pct: Math.round(1000 * bright / Math.max(1, total)) / 10
+    };
   }
 
-  // Mesure géométrique des bordures imprimées sur le Recto ET le Verso
-  function centeringFromPrintedFrame(warped, isBack) {
+  // Mesure géométrique des bordures imprimées sur le Recto ET le Verso, calibrée par univers TCG
+  function centeringFromPrintedFrame(warped, isBack, game) {
     const {pixels: d, width: w, height: h} = warped;
+    const cfg = getUniverseConfig(game);
+    const isDarkFrame = !isBack && cfg.borderStyle === 'dark_black';
+    const isThinFrame = !isBack && cfg.borderStyle === 'thin_frame';
     const pxAt = (x, y) => {
       const cx = clamp(x | 0, 0, w - 1), cy = clamp(y | 0, 0, h - 1);
       const i = (cy * w + cx) * 4;
@@ -954,17 +1072,20 @@
     function detectBorderSide(side) {
       const horizontal = (side === 'L' || side === 'R');
       const N = horizontal ? w : h;
+      // Sur MTG/Lorcana côté bas (footer noir avec texte blanc centré), échantillonner les zones propres autour du texte
       const samples = horizontal
         ? [0.18, 0.25, 0.33, 0.42, 0.58, 0.67, 0.75, 0.82]
-        : [0.20, 0.28, 0.36, 0.45, 0.55, 0.64, 0.72, 0.80];
+        : (isDarkFrame && side === 'B'
+            ? [0.16, 0.22, 0.28, 0.34, 0.66, 0.72, 0.78, 0.84]
+            : [0.20, 0.28, 0.36, 0.45, 0.55, 0.64, 0.72, 0.80]);
 
       const coord = (v, s) => {
         if (horizontal) return [side === 'L' ? v : w - 1 - v, Math.round(h * s)];
         return [Math.round(w * s), side === 'T' ? v : h - 1 - v];
       };
 
-      const refStart = Math.max(2, Math.round(N * 0.010));
-      const refEnd = Math.max(refStart + 2, Math.round(N * 0.020));
+      const refStart = Math.max(2, Math.round(N * (isThinFrame ? 0.008 : 0.010)));
+      const refEnd = Math.max(refStart + 2, Math.round(N * (isThinFrame ? 0.016 : 0.020)));
       const sliceBorders = samples.map(s => {
         const rs = [], gs = [], bs = [];
         for (let v = refStart; v <= refEnd; v++) {
@@ -975,8 +1096,11 @@
         return [median(rs), median(gs), median(bs)];
       });
 
-      const st = Math.max(3, Math.floor(N * 0.015));
-      const en = Math.max(st + 6, Math.floor(N * 0.195));
+      const minPct = isBack ? 0.015 : (cfg.borderSearchMinPct || 0.015);
+      const maxPct = isBack ? 0.185 : (cfg.borderSearchMaxPct || 0.185);
+      const st = Math.max(2, Math.floor(N * minPct));
+      const en = Math.max(st + 6, Math.floor(N * maxPct));
+      const stepG = isThinFrame ? 1 : 2;
       const profile = [];
 
       for (let v = st; v < en; v++) {
@@ -984,15 +1108,17 @@
         for (let si = 0; si < samples.length; si++) {
           const s = samples[si];
           const [br, bg, bb] = sliceBorders[si];
-          const [x1, y1] = coord(v - 2, s);
-          const [x2, y2] = coord(v + 2, s);
+          const [x1, y1] = coord(v - stepG, s);
+          const [x2, y2] = coord(v + stepG, s);
           const p1 = pxAt(x1, y1), p2 = pxAt(x2, y2);
           const gradRgb = Math.abs(p2[0] - p1[0]) + Math.abs(p2[1] - p1[1]) + Math.abs(p2[2] - p1[2]);
           const gradLum = Math.abs(p2[3] - p1[3]);
           const distBefore = Math.hypot(p1[0] - br, p1[1] - bg, p1[2] - bb);
           const distAfter = Math.hypot(p2[0] - br, p2[1] - bg, p2[2] - bb);
           const borderJump = Math.max(0, distAfter - distBefore * 0.55);
-          vals.push(gradRgb * 0.42 + gradLum * 0.75 + borderJump * 0.58);
+          // Sur cadre noir (MTG / Lorcana / FAB), favoriser la sortie franche d'une bordure sombre vers l'intérieur coloré/clair
+          const darkBonus = (isDarkFrame && p1[3] < 62 && p2[3] > p1[3] + 18) ? 14 : 0;
+          vals.push(gradRgb * 0.42 + gradLum * 0.75 + borderJump * 0.58 + darkBonus);
         }
         vals.sort((a, b) => a - b);
         const trimmed = vals.length >= 6 ? vals.slice(1, -1) : vals;
@@ -1163,24 +1289,27 @@
       }
       const wearPct = Math.round(1000 * wearCount / Math.max(1, tipTotal)) / 10;
 
-      // Indice liseré Verso uniquement pour les bordures sombres (ex: dos bleu standard), sans pénaliser les dos clairs
-      const isDarkBlueBack = isBack && refB > refR + 16 && refLum < 145;
-      if (!isDarkBlueBack) {
+      // Indice liseré Verso pour TOUTES les bordures sombres (dos bleu Pokémon, noir/marron MTG, marron Yu-Gi-Oh!, noir Lorcana/OP)
+      const isDarkBack = isBack && (config.darkBackBorder !== false) && refLum < 142;
+      if (!isDarkBack) {
         whitening[key] = wearPct;
       } else {
         let num = 0, total = 0;
-        for (let yi = Math.round(ph * 0.16); yi < Math.round(ph * 0.68); yi += 2) {
-          for (let xi = Math.round(pw * 0.12); xi < Math.round(pw * 0.28); xi += 2) {
+        const whiteLumMin = refLum < 70 ? 132 : 168;
+        for (let yi = Math.round(ph * 0.14); yi < Math.round(ph * 0.66); yi += 2) {
+          for (let xi = Math.round(pw * 0.10); xi < Math.round(pw * 0.26); xi += 2) {
             const xx = rx ? w - 1 - xi : xi, yy = ry ? h - 1 - yi : yi, idx = (yy * w + xx) * 4;
             const r = d[idx], g = d[idx + 1], b = d[idx + 2];
-            if (r > 172 && Math.abs(r - g) < 34 && Math.abs(g - b) < 48) num++;
+            const lumE = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            const satE = Math.max(r, g, b) - Math.min(r, g, b);
+            if (lumE > whiteLumMin && lumE > refLum + 48 && satE < 46 && lumE < 248) num++;
             total++;
           }
         }
         whitening[key] = Math.round(1000 * num / Math.max(1, total)) / 10;
       }
 
-      const effectiveWear = isDarkBlueBack ? Math.max(wearPct, (whitening[key] || 0) * 0.80) : wearPct;
+      const effectiveWear = isDarkBack ? Math.max(wearPct, (whitening[key] || 0) * 0.82) : wearPct;
       let sc = 10.0;
       if (effectiveWear <= 1.8) sc = 10.0;
       else if (effectiveWear <= 3.2) sc = 9.5;
@@ -1352,7 +1481,40 @@
     </svg>`;
   }
 
+  let cornerCamTorchOn = false;
+
+  async function applyMacroCamConstraints(vTrack, opts = {}) {
+    if (!vTrack || typeof vTrack.getCapabilities !== 'function' || typeof vTrack.applyConstraints !== 'function') return;
+    try {
+      const caps = vTrack.getCapabilities() || {};
+      const adv = {};
+      if (Array.isArray(caps.focusMode)) {
+        if (opts.refocus && caps.focusMode.includes('single-shot')) adv.focusMode = 'single-shot';
+        else if (caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
+      }
+      if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) adv.exposureMode = 'continuous';
+      if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) adv.whiteBalanceMode = 'continuous';
+      // Zoom 2x en macro pour rester à ~18-20 cm du coin (dans la plage de mise au point nette du capteur principal)
+      if (!opts.skipZoom && caps.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number') {
+        const z = Math.min(caps.zoom.max, Math.max(caps.zoom.min, 2.0));
+        if (Number.isFinite(z)) adv.zoom = z;
+      }
+      const tBtn = $('gradingCornerCamTorchBtn');
+      if (tBtn) tBtn.hidden = !caps.torch;
+      if (typeof opts.torch === 'boolean' && caps.torch) adv.torch = opts.torch;
+      if (Object.keys(adv).length) await vTrack.applyConstraints({advanced: [adv]}).catch(() => {});
+      if (opts.refocus && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+        setTimeout(() => {
+          if (vTrack.readyState === 'live') {
+            vTrack.applyConstraints({advanced: [{focusMode: 'continuous'}]}).catch(() => {});
+          }
+        }, 400);
+      }
+    } catch (e) {}
+  }
+
   function closeCornerCamModal() {
+    cornerCamTorchOn = false;
     if (cornerCamStream) {
       try { cornerCamStream.getTracks().forEach(t => t.stop()); } catch (e) {}
       cornerCamStream = null;
@@ -1363,7 +1525,7 @@
     if (modal) modal.style.display = 'none';
   }
 
-  // Rafale ×6 invisible : sélectionne la frame la plus nette (anti-tremblement main)
+  // Capture macro nette : photo haute résolution (ImageCapture) + rafale ×4 rapide, arbitrage par Laplacien + garde-fou flou
   async function captureCornerMacroBurst() {
     const video = $('gradingCornerCamVideo');
     if (!video || !cornerCamStream || !video.videoWidth) return;
@@ -1371,9 +1533,33 @@
     const status = $('gradingCornerCamStatus');
     const btn = $('gradingCornerCamCapture');
     if (btn) btn.disabled = true;
-    if (status) status.textContent = 'Capture ×6 — maintenez la carte immobile…';
+    if (status) status.textContent = 'Capture macro haute netteté — restez immobile…';
+
+    const track = cornerCamStream.getVideoTracks ? cornerCamStream.getVideoTracks()[0] : null;
+    const stillPromise = (async () => {
+      try {
+        if (!track || track.readyState !== 'live' || typeof window.ImageCapture !== 'function' || typeof window.createImageBitmap !== 'function') return null;
+        const ic = new window.ImageCapture(track);
+        const blob = await Promise.race([ic.takePhoto().catch(() => null), new Promise(r => setTimeout(() => r(null), 2500))]);
+        if (!blob || !blob.size) return null;
+        const bmp = await window.createImageBitmap(blob);
+        const sc = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+        const scv = document.createElement('canvas');
+        scv.width = Math.max(240, Math.round(bmp.width * sc));
+        scv.height = Math.max(240, Math.round(bmp.height * sc));
+        const sctx = scv.getContext('2d', {willReadFrequently: true});
+        sctx.drawImage(bmp, 0, 0, scv.width, scv.height);
+        try { bmp.close(); } catch (e) {}
+        const id = sctx.getImageData(0, 0, scv.width, scv.height);
+        const qm = qualityMetrics({pixels: id.data, width: scv.width, height: scv.height});
+        const dUrl = scv.toDataURL('image/jpeg', 0.93);
+        releaseCanvas(scv);
+        return {sharp: qm.sharpness, glare: qm.glare_pct, dataUrl: dUrl, hiRes: true};
+      } catch (e) { return null; }
+    })();
+
     const vw = video.videoWidth, vh = video.videoHeight;
-    const BURST = 6, INTERVAL = 200;
+    const BURST = 4, INTERVAL = 95;
     const capW = Math.min(vw, 1280);
     const capH = Math.max(1, Math.round(vh * capW / vw));
     const cv = document.createElement('canvas');
@@ -1384,16 +1570,27 @@
       ctx.drawImage(video, 0, 0, capW, capH);
       const id = ctx.getImageData(0, 0, capW, capH);
       const qm = qualityMetrics({pixels: id.data, width: capW, height: capH});
-      frames.push({sharp: qm.sharpness, glare: qm.glare_pct, dataUrl: cv.toDataURL('image/jpeg', 0.92)});
+      frames.push({sharp: qm.sharpness, glare: qm.glare_pct, dataUrl: cv.toDataURL('image/jpeg', 0.92), hiRes: false});
       if (i < BURST - 1) await new Promise(r => setTimeout(r, INTERVAL));
       if (!cornerCamStream || cornerCamKey !== key) break;
     }
     releaseCanvas(cv);
+    const stillFrame = await stillPromise;
+    if (stillFrame) frames.push(stillFrame);
+
+    if (navigator.vibrate) { try { navigator.vibrate(18); } catch (e) {} }
     if (btn) btn.disabled = false;
     if (!frames.length) { if (status) status.textContent = 'Capture impossible — réessayez.'; return; }
+
     frames.sort((a, b) => (b.sharp - a.sharp) || (a.glare - b.glare));
+    const best = frames[0];
+    if (best.sharp < 20) {
+      if (status) status.textContent = '⚠️ Image trop floue — reculez légèrement (~20 cm) et touchez l’écran pour faire le point.';
+      notify('Macro trop floue — reculez à ~20 cm et touchez l’écran pour refaire le point.');
+      return;
+    }
     closeCornerCamModal();
-    void analyzeAndStoreCornerMacro(key, frames[0].dataUrl);
+    void analyzeAndStoreCornerMacro(key, best.dataUrl);
   }
 
   async function openCornerMacroCam(key) {
@@ -1408,9 +1605,12 @@
         <div class="spread" style="padding:calc(10px + env(safe-area-inset-top)) 14px 10px;align-items:flex-start;gap:8px">
           <div style="min-width:0">
             <strong id="gradingCornerCamTitle" style="font-size:15px"></strong>
-            <div class="small" style="opacity:.72;margin-top:2px">Pointe de la carte sur le repère doré · luminosité diffuse, sans flash frontal</div>
+            <div class="small" style="opacity:.72;margin-top:2px">Tenez à ~18–20 cm (zoom ×2 auto) · touchez la vidéo pour faire le point</div>
           </div>
-          <button type="button" id="gradingCornerCamClose" aria-label="Fermer" style="min-width:44px;min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.12);color:#fff;font-size:16px;flex-shrink:0">✕</button>
+          <div class="flex" style="gap:6px;flex-shrink:0">
+            <button type="button" id="gradingCornerCamTorchBtn" hidden aria-label="Torche" style="min-width:44px;min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.12);color:#fff;font-size:15px">🔦</button>
+            <button type="button" id="gradingCornerCamClose" aria-label="Fermer" style="min-width:44px;min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.12);color:#fff;font-size:16px">✕</button>
+          </div>
         </div>
         <div style="position:relative;flex:1;overflow:hidden;background:#000">
           <video id="gradingCornerCamVideo" autoplay playsinline muted style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>
@@ -1427,6 +1627,21 @@
       document.body.appendChild(modal);
       $('gradingCornerCamClose').onclick = closeCornerCamModal;
       $('gradingCornerCamCapture').onclick = captureCornerMacroBurst;
+      $('gradingCornerCamTorchBtn').onclick = async () => {
+        const vt = cornerCamStream && cornerCamStream.getVideoTracks ? cornerCamStream.getVideoTracks()[0] : null;
+        if (!vt) return;
+        cornerCamTorchOn = !cornerCamTorchOn;
+        await applyMacroCamConstraints(vt, {torch: cornerCamTorchOn, skipZoom: true});
+        const tb = $('gradingCornerCamTorchBtn');
+        if (tb) tb.textContent = cornerCamTorchOn ? '🔦 ON' : '🔦';
+      };
+      $('gradingCornerCamVideo').onclick = async () => {
+        const vt = cornerCamStream && cornerCamStream.getVideoTracks ? cornerCamStream.getVideoTracks()[0] : null;
+        if (!vt) return;
+        const st = $('gradingCornerCamStatus');
+        if (st) st.textContent = 'Mise au point…';
+        await applyMacroCamConstraints(vt, {refocus: true, skipZoom: true, torch: cornerCamTorchOn});
+      };
       $('gradingCornerCamFileBtn').onclick = () => {
         const inp = $('gradingCornerMacroFileInput');
         if (inp) inp.click();
@@ -1458,14 +1673,16 @@
     try {
       if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') throw new Error('no-gum');
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}, frameRate: {ideal: 30}},
+        video: {facingMode: {ideal: 'environment'}, width: {ideal: 2560}, height: {ideal: 1440}, frameRate: {ideal: 30}},
         audio: false
       });
       if (cornerCamKey !== key) { stream.getTracks().forEach(t => t.stop()); return; }
       cornerCamStream = stream;
       video.srcObject = stream;
       await video.play().catch(() => {});
-      if (status) status.textContent = 'Pointe sur le repère · carte dans le sens de la zone ;';
+      const vt = stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+      if (vt) await applyMacroCamConstraints(vt, {torch: cornerCamTorchOn});
+      if (status) status.textContent = 'Pointe sur le repère doré · touchez l’écran si besoin de netteté';
     } catch (e) {
       if (status) status.textContent = 'Caméra indisponible — utilisez « Photo plein cadre » (appareil photo natif, meilleure résolution).';
       notify('Caméra indisponible — photo depuis l’appareil photo conseillée.');
@@ -1516,9 +1733,11 @@
       </div>`;
   }
 
-  // Analyse des bandes périphériques des 4 bords (micro-accrocs / blanchiment le long des bords)
-  function inspectEdges(warped) {
+  // Analyse des bandes périphériques des 4 bords, adaptée au type de bordure de chaque univers
+  function inspectEdges(warped, isBack, game) {
     const {pixels: d, width: w, height: h} = warped;
+    const cfg = getUniverseConfig(game);
+    const inset = clamp(Number(cfg.edgeSampleInset || 0.08), 0.06, 0.14);
     const px = (x, y) => {
       const cx = clamp(x | 0, 0, w - 1), cy = clamp(y | 0, 0, h - 1);
       const i = (cy * w + cx) * 4;
@@ -1528,14 +1747,17 @@
 
     const edgeScores = {};
     const edgeWear = {};
+    const isThin = !isBack && cfg.borderStyle === 'thin_frame';
 
     ['T', 'B', 'L', 'R'].forEach(side => {
       const horiz = (side === 'T' || side === 'B');
       const len = horiz ? w : h;
       const depthN = horiz ? h : w;
-      const startPos = Math.round(len * 0.18), endPos = Math.round(len * 0.82);
-      const refD1 = Math.max(4, Math.round(depthN * 0.036)), refD2 = Math.max(refD1 + 2, Math.round(depthN * 0.062));
-      const edgeD1 = Math.max(2, Math.round(depthN * 0.010)), edgeD2 = Math.max(edgeD1 + 2, Math.round(depthN * 0.028));
+      const startPos = Math.round(len * (0.10 + inset)), endPos = Math.round(len * (0.90 - inset));
+      const refD1 = Math.max(3, Math.round(depthN * (isThin ? 0.026 : 0.036)));
+      const refD2 = Math.max(refD1 + 2, Math.round(depthN * (isThin ? 0.048 : 0.062)));
+      const edgeD1 = Math.max(2, Math.round(depthN * 0.010));
+      const edgeD2 = Math.max(edgeD1 + 2, Math.round(depthN * (isThin ? 0.022 : 0.028)));
 
       const coord = (pos, dep) => {
         if (side === 'T') return [pos, dep];
@@ -1560,8 +1782,10 @@
           if (r > 250 && g > 250 && b > 250) continue; // exclure reflet saturé
           total++;
           const dist = Math.hypot(r - refR, g - refG, b - refB);
-          const whiteNick = (refLum < 175 && lum > refLum + 34 && lum > 170 && sat < 44) ||
-            (refLum >= 175 && lum > 238 && sat < 22 && lum > refLum + 15);
+          // Sensibilité renforcée sur bordures très sombres (MTG noir, Lorcana, dos sombres) où un accroc blanc apparaît dès lum > 115
+          const whiteNick = (refLum < 85 && lum > refLum + 42 && lum > 115 && sat < 46)
+            || (refLum >= 85 && refLum < 175 && lum > refLum + 34 && lum > 170 && sat < 44)
+            || (refLum >= 175 && lum > 238 && sat < 22 && lum > refLum + 15);
           const darkNick = dist > 72 && Math.abs(lum - refLum) > 45;
           if (whiteNick || darkNick) anomalies++;
         }
@@ -1597,24 +1821,25 @@
   }
 
   // Analyse de la surface (anomalies haute fréquence hors illustration ; les reflets saturés n'abaissent jamais la note)
-  function inspectSurface(warped, qm) {
+  function inspectSurface(warped, qm, game) {
     const {pixels: d, width: w, height: h} = warped;
+    const cfg = getUniverseConfig(game);
+    const b0 = Number(cfg.surfaceBandStart || 0.030);
+    const b1 = Number(cfg.surfaceBandEnd || 0.062);
     const lumAt = (x, y) => {
       const cx = clamp(x | 0, 0, w - 1), cy = clamp(y | 0, 0, h - 1);
       const i = (cy * w + cx) * 4;
       return [d[i], d[i + 1], d[i + 2], 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]];
     };
 
-    // Échantillonnage dans les bandes de bordure intérieure (3.2%..6.5%) hors illustration centrale
+    // Échantillonnage dans les bandes de bordure intérieure calibrées par univers, hors illustration centrale
     let hfAnomalies = 0, validSamples = 0;
     const step = 3;
     const bands = [
-      // Bande supérieure et inférieure
-      {x0: Math.round(w * 0.16), x1: Math.round(w * 0.84), y0: Math.round(h * 0.032), y1: Math.round(h * 0.062), dx: 3, dy: 0},
-      {x0: Math.round(w * 0.16), x1: Math.round(w * 0.84), y0: Math.round(h * 0.938), y1: Math.round(h * 0.968), dx: 3, dy: 0},
-      // Bandes latérales gauche et droite
-      {x0: Math.round(w * 0.032), x1: Math.round(w * 0.065), y0: Math.round(h * 0.16), y1: Math.round(h * 0.84), dx: 0, dy: 3},
-      {x0: Math.round(w * 0.935), x1: Math.round(w * 0.968), y0: Math.round(h * 0.16), y1: Math.round(h * 0.84), dx: 0, dy: 3}
+      {x0: Math.round(w * 0.16), x1: Math.round(w * 0.84), y0: Math.round(h * b0), y1: Math.round(h * b1), dx: 3, dy: 0},
+      {x0: Math.round(w * 0.16), x1: Math.round(w * 0.84), y0: Math.round(h * (1 - b1)), y1: Math.round(h * (1 - b0)), dx: 3, dy: 0},
+      {x0: Math.round(w * b0), x1: Math.round(w * b1), y0: Math.round(h * 0.16), y1: Math.round(h * 0.84), dx: 0, dy: 3},
+      {x0: Math.round(w * (1 - b1)), x1: Math.round(w * (1 - b0)), y0: Math.round(h * 0.16), y1: Math.round(h * 0.84), dx: 0, dy: 3}
     ];
 
     bands.forEach(b => {
@@ -1750,12 +1975,14 @@
       surface: {score: roundHalf(manualSubgrades?.surface ?? surfaceScore), note: surfaceNote + (manualSubgrades ? ' (ajusté manuellement)' : '')}
     };
 
-    // 5. Note Théorique centrale (échelle unifiée 1 à 10) : moyenne pondérée plafonnée par (min_subgrade + 1.0)
+    // 5. Note Théorique centrale (échelle unifiée 1 à 10) : moyenne pondérée par univers, plafonnée par (min_subgrade + 1.0)
+    const univCfg = getUniverseConfig(game);
+    const wts = univCfg.subgradeWeights || { centering: 0.30, corners: 0.25, edges: 0.25, surface: 0.20 };
     const weighted = (
-      0.30 * subgrades.centering.score +
-      0.25 * subgrades.corners.score +
-      0.25 * subgrades.edges.score +
-      0.20 * subgrades.surface.score
+      wts.centering * subgrades.centering.score +
+      wts.corners * subgrades.corners.score +
+      wts.edges * subgrades.edges.score +
+      wts.surface * subgrades.surface.score
     );
     const entries = [
       ['le centrage', subgrades.centering.score],
@@ -1776,7 +2003,8 @@
 
     // 6. Qualité de prise de vue & largeur de fourchette obligatoire [low, high]
     const isSynthetic = Boolean(f?.is_synthetic);
-    const hasBlur = Boolean((f && f.sharpness != null && f.sharpness < 28) || (b && b.sharpness != null && b.sharpness < 28));
+    const scanSharp = (scanMeta && scanMeta.capture_sharpness != null) ? Number(scanMeta.capture_sharpness) : (lastScanMeta && lastScanMeta.capture_sharpness != null ? Number(lastScanMeta.capture_sharpness) : null);
+    const hasBlur = Boolean((f && f.sharpness != null && f.sharpness < 26) || (b && b.sharpness != null && b.sharpness < 26) || (scanSharp != null && scanSharp > 0 && scanSharp < 65));
     const hasLowRes = Boolean(f?.low_res_warning || b?.low_res_warning);
     const missingBack = !b || !b.cut_ok;
     const uncalibrated = !f || !f.cut_ok || f.lr_pct == null || f.tb_pct == null;
@@ -2002,24 +2230,28 @@
     raw[side] = bounded.dataUrl;
     const sw = bounded.width, sh = bounded.height;
 
+    const resolvedGame = game || (getMatchedCard() && (getMatchedCard().tcg || getMatchedCard().game)) || (lastScanMeta && lastScanMeta.detected_universe) || 'Pokemon';
+    const univCfg = getUniverseConfig(resolvedGame);
+    const cardRatio = univCfg.cardRatio || RATIO;
+
     try {
-      const auto = inferQuad(bounded.canvas);
+      const auto = inferQuad(bounded.canvas, cardRatio);
       const quad = custom[side]
         ? custom[side].map(([x, y]) => [x * sw, y * sh])
-        : (auto.quad || fullFrameFallbackQuad(bounded.canvas).quad);
+        : (auto.quad || fullFrameFallbackQuad(bounded.canvas, cardRatio).quad);
 
       let warped;
       try {
-        warped = warp(bounded.canvas, quad);
+        warped = warp(bounded.canvas, quad, cardRatio);
       } catch (wErr) {
-        warped = warp(bounded.canvas, fullFrameFallbackQuad(bounded.canvas).quad);
+        warped = warp(bounded.canvas, fullFrameFallbackQuad(bounded.canvas, cardRatio).quad, cardRatio);
       }
       const qm = qualityMetrics(warped);
-      const cm = centeringFromPrintedFrame(warped, isBack);
-      const coh = computePrintCoherence(warped, cm, qm);
-      const wi = inspectCorners(warped, isBack, game);
-      const ei = inspectEdges(warped);
-      const si = inspectSurface(warped, qm);
+      const cm = centeringFromPrintedFrame(warped, isBack, resolvedGame);
+      const coh = computePrintCoherence(warped, cm, qm, cardRatio);
+      const wi = inspectCorners(warped, isBack, resolvedGame);
+      const ei = inspectEdges(warped, isBack, resolvedGame);
+      const si = inspectSurface(warped, qm, resolvedGame);
       const warpedUrl = warped.canvas.toDataURL('image/jpeg', 0.91);
       releaseCanvas(warped.canvas);
 
@@ -2037,7 +2269,7 @@
       const lrShort = `${cm.horizontal}/${100 - cm.horizontal}`;
       const tbShort = `${cm.vertical}/${100 - cm.vertical}`;
       const sym = classifySymmetry(cm.horizontal, cm.vertical);
-      const centSub = scoreCenteringFromWorst(sym.worst, lrShort, tbShort, game);
+      const centSub = scoreCenteringFromWorst(sym.worst, lrShort, tbShort, resolvedGame);
 
       const sideResult = {
         grading_engine: VERSION,
@@ -2057,7 +2289,7 @@
         original_height: bounded.originalHeight,
         card_source_width: Math.round(warped.source_width),
         card_source_height: Math.round(warped.source_height),
-        game: game,  // Stocker l'univers pour utilisation ultérieure
+        game: resolvedGame,  // Univers utilisé pour le profil de gradation
         normalized_width: warped.width,
         normalized_height: warped.height,
         sharpness: qm.sharpness,
@@ -2092,7 +2324,7 @@
         surface_anomaly_pct: si.anomalyPct,
         reasons
       };
-      sideResult.grade = computeFullReport(isBack ? null : sideResult, isBack ? sideResult : null, null).grade;
+      sideResult.grade = computeFullReport(isBack ? null : sideResult, isBack ? sideResult : null, { tcg: resolvedGame }).grade;
       return sideResult;
     } finally {
       releaseCanvas(bounded.canvas);
@@ -2415,7 +2647,8 @@
         homography(q);
         custom[side] = q;
         closeModalClean();
-        const res = await analyze(src, side === 'back');
+        const activeGame = (getMatchedCard() && (getMatchedCard().tcg || getMatchedCard().game)) || (getFrontRec() && getFrontRec().game) || 'Pokemon';
+        const res = await analyze(src, side === 'back', activeGame);
         if (side === 'front') {
           setFrontRec(res);
           if ($('frontImg')) $('frontImg').src = res.dataUrl;
@@ -2460,7 +2693,8 @@
     autoBtn.onclick = async () => {
       custom[side] = null;
       closeModalClean();
-      const res = await analyze(src, side === 'back');
+      const activeGame = (getMatchedCard() && (getMatchedCard().tcg || getMatchedCard().game)) || (getFrontRec() && getFrontRec().game) || 'Pokemon';
+      const res = await analyze(src, side === 'back', activeGame);
       if (side === 'front') {
         setFrontRec(res);
         if ($('frontImg')) $('frontImg').src = res.dataUrl;
@@ -4021,9 +4255,18 @@
       cardMismatchState = null;
       cornerMacros = {};
       activeReportTab = 'summary';
+      const preSelId = $('gradeCardSelect')?.value ? Number($('gradeCardSelect').value) : null;
+      const preExpected = (preSelId && typeof window.data !== 'undefined' && Array.isArray(window.data?.items))
+        ? (window.data.items.find(x => Number(x.entry_id) === Number(preSelId)) || expectedBinderCard)
+        : expectedBinderCard;
+      const initialGame = (preExpected && (preExpected.tcg || preExpected.game))
+        || (getMatchedCard() && (getMatchedCard().tcg || getMatchedCard().game))
+        || (lastScanMeta && lastScanMeta.detected_universe)
+        || 'Pokemon';
+
       if (frontInput) {
         activeLoupeSide = 'front';
-        const fRes = setFrontRec(await analyze(frontInput, false));
+        const fRes = setFrontRec(await analyze(frontInput, false, initialGame));
         const fEl = $('frontImg');
         if (fEl) { fEl.src = fRes.dataUrl; fEl.hidden = false; }
         if ($('frontPlaceholder')) $('frontPlaceholder').hidden = true;
@@ -4031,7 +4274,7 @@
       }
       const backInput = staged.back || raw.back;
       if (backInput && (staged.back || !getBackRec())) {
-        const bRes = setBackRec(await analyze(backInput, true));
+        const bRes = setBackRec(await analyze(backInput, true, initialGame));
         const bEl = $('backImg');
         if (bEl) { bEl.src = bRes.dataUrl; bEl.hidden = false; }
         if ($('backPlaceholder')) $('backPlaceholder').hidden = true;
@@ -4070,6 +4313,21 @@
           }
         }
       } catch (e) {}
+
+      // Si l'identification révèle un autre univers (ex: Magic, Yu-Gi-Oh! 59x86, One Piece), recalibrer la géométrie sur son profil
+      const detectedGame = (getMatchedCard() && (getMatchedCard().tcg || getMatchedCard().game))
+        || (lastScanMeta && lastScanMeta.detected_universe)
+        || null;
+      if (detectedGame && getUniverseConfig(detectedGame).name !== getUniverseConfig(initialGame).name) {
+        if (frontInput) {
+          const fRe = setFrontRec(await analyze(frontInput, false, detectedGame));
+          if ($('frontImg') && fRe) $('frontImg').src = fRe.dataUrl;
+        }
+        if (backInput && getBackRec()) {
+          const bRe = setBackRec(await analyze(backInput, true, detectedGame));
+          if ($('backImg') && bRe) $('backImg').src = bRe.dataUrl;
+        }
+      }
 
       if (window.TCGPro) window.TCGPro.consumeScanTrial('optical_grading');
       displayReport();
@@ -4180,6 +4438,7 @@
     analyzeCornerMacro,
     analyzeAndStoreCornerMacro,
     getCornerMacros: () => cornerMacros,
+    getUniverseConfig,
     getCurrentReport: () => lastComputedReport,
     reset: side => { custom.front = side === 'back' ? custom.front : null; custom.back = side === 'front' ? custom.back : null; manualSubgrades = null; },
     getRaw: side => raw[side]

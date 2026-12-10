@@ -9,8 +9,14 @@
  */
 (function (root) {
   'use strict';
-  const VERSION = 'scan-3.0-auto';
-  const STABLE_TICKS_REQUIRED = 5;
+  const VERSION = 'scan-3.1-sharp-multi';
+  const STABLE_TICKS_REQUIRED = 4;
+  const MIN_LIVE_SHARPNESS = 68;
+  const MIN_CAPTURE_SHARPNESS = 78;
+  const UNIVERSE_LOCK_CYCLE = [
+    null, 'Pokemon', 'MTG', 'One Piece', 'Yu-Gi-Oh!', 'Lorcana',
+    'Digimon', 'Star Wars', 'Dragon Ball', 'Flesh and Blood', 'Altered', 'MLP', 'Riftbound'
+  ];
 
   const state = {
     open: false,
@@ -26,6 +32,9 @@
     onSelectQuery: null,
     stabilityTicks: 0,
     stabilityPct: 0,
+    lastSharpness: 0,
+    torchOn: false,
+    lockedUniverse: null,
     prevFrameLuma: null,
     lastAutoSceneSig: null,
     stabilityTimer: null,
@@ -1308,7 +1317,7 @@
 
   async function snapCameraFrameToBatchQueue() {
     state.batchMode = true;
-    const grabbed = await grabSharpestVideoFrameDataUrl(4, 200);
+    const grabbed = await captureBestSharpFrame(350);
     const q = $('tcgScanQuickInput') ? $('tcgScanQuickInput').value.trim() : '';
     if (!grabbed && !q) {
       $('tcgScanMultiFileInput')?.click();
@@ -1408,7 +1417,9 @@
           <button type="button" data-scan-mode="solo" class="tcg-scan-badge ok" style="cursor:pointer">1 Carte</button>
           <button type="button" data-scan-mode="multi" class="tcg-scan-badge" style="cursor:pointer">Multi</button>
           <button type="button" data-scan-mode="grading_rv" class="tcg-scan-badge" style="cursor:pointer">Gradation R/V</button>
+          <button type="button" id="tcgScanUnivBtn" class="tcg-scan-badge" style="cursor:pointer" title="Verrouiller un univers TCG pour optimiser le découpage OCR">🌐 Auto</button>
           <button type="button" id="tcgScanAutoToggleBtn" class="tcg-scan-badge warn" style="cursor:pointer">Auto : OFF</button>
+          <button type="button" id="tcgScanTorchBtn" class="tcg-scan-badge" style="cursor:pointer" hidden title="Activer/désactiver le flash">🔦</button>
           <span class="tcg-scan-badge" id="tcgScanProTrialBadge" hidden></span>
           <button type="button" id="tcgScanGyroBtn" class="tcg-scan-badge" style="cursor:pointer">📐 Niveau</button>
           <button type="button" id="tcgScanBatchToggleBtn" hidden></button>
@@ -1572,8 +1583,60 @@
         state.rvFront = null;
         state.rvAllowForceBack = false;
         syncScanModeUi();
+        const vTrack = state.stream && state.stream.getVideoTracks ? state.stream.getVideoTracks()[0] : null;
+        if (vTrack) applyOptimalCameraConstraints(vTrack, { torch: state.torchOn });
       };
     });
+
+    const syncUnivBtnUi = () => {
+      const uBtn = $('tcgScanUnivBtn');
+      if (!uBtn) return;
+      if (state.lockedUniverse) {
+        uBtn.textContent = '🎯 ' + state.lockedUniverse;
+        uBtn.className = 'tcg-scan-badge ok';
+      } else {
+        uBtn.textContent = '🌐 Auto';
+        uBtn.className = 'tcg-scan-badge';
+      }
+    };
+    state._syncUnivBtnUi = syncUnivBtnUi;
+    if ($('tcgScanUnivBtn')) {
+      $('tcgScanUnivBtn').onclick = () => {
+        const curIdx = UNIVERSE_LOCK_CYCLE.indexOf(state.lockedUniverse);
+        state.lockedUniverse = UNIVERSE_LOCK_CYCLE[(curIdx + 1) % UNIVERSE_LOCK_CYCLE.length];
+        syncUnivBtnUi();
+        notify(state.lockedUniverse
+          ? `Analyse spécialisée verrouillée : ${state.lockedUniverse}`
+          : 'Détection d’univers automatique (12 TCG)');
+      };
+    }
+
+    if ($('tcgScanTorchBtn')) {
+      $('tcgScanTorchBtn').onclick = async () => {
+        const vTrack = state.stream && state.stream.getVideoTracks ? state.stream.getVideoTracks()[0] : null;
+        if (!vTrack) return;
+        state.torchOn = !state.torchOn;
+        await applyOptimalCameraConstraints(vTrack, { torch: state.torchOn, skipZoom: true });
+        const tBtn = $('tcgScanTorchBtn');
+        if (tBtn) {
+          tBtn.className = 'tcg-scan-badge ' + (state.torchOn ? 'ok' : '');
+          tBtn.textContent = state.torchOn ? '🔦 ON' : '🔦';
+        }
+      };
+    }
+
+    const vidTapEl = $('tcgScanVideo');
+    if (vidTapEl) {
+      vidTapEl.onclick = async () => {
+        if (!state.open || state.identifying) return;
+        const vTrack = state.stream && state.stream.getVideoTracks ? state.stream.getVideoTracks()[0] : null;
+        if (!vTrack) return;
+        state.stabilityTicks = 0;
+        const stEl = $('tcgScanStatusText');
+        if (stEl) stEl.textContent = 'Mise au point…';
+        await applyOptimalCameraConstraints(vTrack, { refocus: true, skipZoom: true, torch: state.torchOn });
+      };
+    }
     state._syncScanModeUi = syncScanModeUi;
     if ($('tcgScanQuickBtn')) {
       $('tcgScanQuickBtn').onclick = () => {
@@ -1714,6 +1777,39 @@
     if (ret) ret.classList.toggle('stable', state.stabilityPct >= 75);
   }
 
+  async function applyOptimalCameraConstraints(vTrack, opts = {}) {
+    if (!vTrack || typeof vTrack.getCapabilities !== 'function' || typeof vTrack.applyConstraints !== 'function') return;
+    try {
+      const caps = vTrack.getCapabilities() || {};
+      const adv = {};
+      if (Array.isArray(caps.focusMode)) {
+        if (opts.refocus && caps.focusMode.includes('single-shot')) adv.focusMode = 'single-shot';
+        else if (caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
+      }
+      if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) adv.exposureMode = 'continuous';
+      if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) adv.whiteBalanceMode = 'continuous';
+      // Zoom optique/hybride doux (1.65x) en mode 1 carte / Gradation pour rester à ~22 cm dans la zone de mise au point optimale
+      if (!opts.skipZoom && caps.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number') {
+        const wanted = state.scanMode === 'multi' ? caps.zoom.min : 1.65;
+        const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, wanted));
+        if (Number.isFinite(clamped)) adv.zoom = clamped;
+      }
+      const tBtn = $('tcgScanTorchBtn');
+      if (tBtn) tBtn.hidden = !caps.torch;
+      if (typeof opts.torch === 'boolean' && caps.torch) adv.torch = opts.torch;
+      if (Object.keys(adv).length) {
+        await vTrack.applyConstraints({ advanced: [adv] }).catch(() => {});
+      }
+      if (opts.refocus && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+        setTimeout(() => {
+          if (vTrack.readyState === 'live') {
+            vTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+          }
+        }, 420);
+      }
+    } catch (e) {}
+  }
+
   async function startCameraStream() {
     stopCameraStream();
     const video = $('tcgScanVideo');
@@ -1736,21 +1832,11 @@
         stream.getTracks().forEach(t => t.stop());
         return false;
       }
-      // Active l'autofocus continu macro sur les capteurs haute densité (ex: Samsung S25)
-      try {
-        const vTrack = stream.getVideoTracks()[0];
-        if (vTrack && typeof vTrack.getCapabilities === 'function' && typeof vTrack.applyConstraints === 'function') {
-          const caps = vTrack.getCapabilities() || {};
-          const adv = {};
-          if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
-          if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) adv.exposureMode = 'continuous';
-          if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) adv.whiteBalanceMode = 'continuous';
-          if (Object.keys(adv).length) vTrack.applyConstraints({ advanced: [adv] }).catch(() => {});
-        }
-      } catch (e) {}
       state.stream = stream;
       video.srcObject = stream;
       await video.play().catch(() => {});
+      const vTrack = stream.getVideoTracks()[0];
+      if (vTrack) await applyOptimalCameraConstraints(vTrack, { torch: state.torchOn });
       startStabilityLoop();
       return true;
     } catch (e) {
@@ -1768,6 +1854,14 @@
     }
     state.prevFrameLuma = null;
     state.stabilityTicks = 0;
+    state.lastSharpness = 0;
+    state.torchOn = false;
+    const tBtn = $('tcgScanTorchBtn');
+    if (tBtn) {
+      tBtn.hidden = true;
+      tBtn.className = 'tcg-scan-badge';
+      tBtn.textContent = '🔦';
+    }
     if (state.stream) {
       try { state.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
       state.stream = null;
@@ -1778,7 +1872,7 @@
     }
   }
 
-  function processStabilityPixels(pxData, w, h) {
+  function processStabilityPixels(pxData, w, h, externalSharpness) {
     const cur = new Uint8Array(w * h);
     let diffSum = 0;
     let minL = 255, maxL = 0, edgeSum = 0, edgeCnt = 0;
@@ -1801,7 +1895,7 @@
           edgeSum += Math.abs(l - cur[k - 1]);
           edgeCnt++;
         }
-        const bx = Math.min(7, (x * 8) >> 6);
+        const bx = Math.min(7, Math.floor((x * 8) / w));
         const by = Math.min(10, Math.floor((y * 11) / h));
         const bIdx = by * 8 + bx;
         sigAcc[bIdx] += l;
@@ -1812,15 +1906,43 @@
       sig[b] = sigCnt[b] ? Math.round(sigAcc[b] / sigCnt[b]) : 0;
     }
 
+    // Calcule la variance du Laplacien si non fournie (ignore les reflets holo brûlés > 248)
+    let sharpVar = typeof externalSharpness === 'number' ? externalSharpness : -1;
+    if (sharpVar < 0 && w >= 24 && h >= 24) {
+      let lSum = 0, lSum2 = 0, lCnt = 0;
+      const mx = Math.max(2, Math.floor(w * 0.08)), my = Math.max(2, Math.floor(h * 0.08));
+      for (let y = my; y < h - my; y++) {
+        const row = y * w;
+        for (let x = mx; x < w - mx; x++) {
+          const k = row + x;
+          if (cur[k] > 248) continue;
+          const lap = 4 * cur[k] - cur[k - 1] - cur[k + 1] - cur[k - w] - cur[k + w];
+          lSum += lap;
+          lSum2 += lap * lap;
+          lCnt++;
+        }
+      }
+      if (lCnt > 40) {
+        const lm = lSum / lCnt;
+        sharpVar = Math.max(0, (lSum2 / lCnt) - (lm * lm));
+      } else {
+        sharpVar = 0;
+      }
+    }
+    state.lastSharpness = Math.round(Math.max(0, sharpVar));
+
     const hadPrev = Boolean(state.prevFrameLuma && state.prevFrameLuma.length === cur.length);
     state.prevFrameLuma = cur;
-    if (!hadPrev) return { triggered: false, pct: 0, status: 'Caméra prête' };
+    if (!hadPrev) return { triggered: false, pct: 0, sharpness: state.lastSharpness, status: 'Caméra prête' };
 
     const meanDiff = diffSum / (w * h);
     const hasContrast = (maxL - minL) >= 28;
     const meanEdge = edgeCnt ? (edgeSum / edgeCnt) : 0;
-    const hasCardDetail = hasContrast && meanEdge >= 4.2;
+    const hasCardDetail = hasContrast && meanEdge >= 3.8;
     const gyroOk = !state.gyroActive || state.gyroTiltDeg <= 14;
+    const isSharpEnough = (typeof externalSharpness === 'number')
+      ? (sharpVar >= MIN_LIVE_SHARPNESS)
+      : (sharpVar < 0 || sharpVar >= 42);
 
     if (state.lastAutoSceneSig && state.lastAutoSceneSig.length === 88) {
       let sDelta = 0;
@@ -1828,7 +1950,7 @@
       if ((sDelta / 88) < 10.5) {
         state.stabilityTicks = 0;
         updateStabilityUi(0);
-        return { triggered: false, pct: 0, status: 'Carte suivante…' };
+        return { triggered: false, pct: 0, sharpness: state.lastSharpness, status: 'Carte suivante…' };
       }
       state.lastAutoSceneSig = null;
     }
@@ -1836,11 +1958,23 @@
     if (!hasCardDetail) {
       state.stabilityTicks = Math.max(0, state.stabilityTicks - 1);
       updateStabilityUi((state.stabilityTicks / STABLE_TICKS_REQUIRED) * 100);
-      return { triggered: false, pct: state.stabilityPct, status: 'Cadrez une carte' };
+      return { triggered: false, pct: state.stabilityPct, sharpness: state.lastSharpness, status: 'Cadrez une carte' };
     }
 
     if (meanDiff < 5.5 && gyroOk) {
-      state.stabilityTicks = Math.min(STABLE_TICKS_REQUIRED, state.stabilityTicks + 1);
+      if (isSharpEnough) {
+        state.stabilityTicks = Math.min(STABLE_TICKS_REQUIRED, state.stabilityTicks + 1);
+      } else {
+        // Immobile mais flou : ne pas monter à 100 %, guider l'utilisateur pour reculer / tap-to-focus
+        state.stabilityTicks = Math.min(Math.max(1, state.stabilityTicks), Math.max(1, STABLE_TICKS_REQUIRED - 2));
+        updateStabilityUi((state.stabilityTicks / STABLE_TICKS_REQUIRED) * 100);
+        return {
+          triggered: false,
+          pct: state.stabilityPct,
+          sharpness: state.lastSharpness,
+          status: 'Flou — reculez (~20 cm) ou touchez l’écran'
+        };
+      }
     } else {
       state.stabilityTicks = Math.max(0, state.stabilityTicks - 1);
     }
@@ -1852,24 +1986,28 @@
       state.lastAutoSceneSig = sig;
       updateStabilityUi(100);
       triggerCapture('auto');
-      return { triggered: true, pct: 100, status: 'Identification…' };
+      return { triggered: true, pct: 100, sharpness: state.lastSharpness, status: 'Identification…' };
     }
     return {
       triggered: false,
       pct: state.stabilityPct,
-      status: state.stabilityTicks > 0 ? 'Stabilisation…' : 'Cadrez une carte'
+      sharpness: state.lastSharpness,
+      status: state.stabilityTicks >= STABLE_TICKS_REQUIRED
+        ? 'Net & stable — appuyez sur Identifier'
+        : (state.stabilityTicks > 0 ? 'Stabilisation…' : 'Maintenez immobile')
     };
   }
 
   function startStabilityLoop() {
     if (state.stabilityTimer) clearInterval(state.stabilityTimer);
+    const sw = 128, sh = 176;
     const sampleCv = document.createElement('canvas');
-    sampleCv.width = 64;
-    sampleCv.height = 88;
+    sampleCv.width = sw;
+    sampleCv.height = sh;
     const sctx = sampleCv.getContext('2d', {willReadFrequently: true});
 
     state.stabilityTimer = setInterval(() => {
-      if (!state.open || state.identifying) return;
+      if (!state.open || state.identifying || state.bursting) return;
       const sheet = $('tcgScanEntrySheet');
       if (sheet && !sheet.hidden) return;
       const quickIn = $('tcgScanQuickInput');
@@ -1878,14 +2016,12 @@
       if (!video || video.readyState < 2 || !video.videoWidth) return;
 
       try {
-        // Échantillonne la zone centrale correspondant au réticule 63×88
-        const vw = video.videoWidth, vh = video.videoHeight;
-        const cw = Math.round(vw * 0.72), ch = Math.round(vh * 0.72);
-        const sx = Math.max(0, Math.round((vw - cw) / 2));
-        const sy = Math.max(0, Math.round((vh - ch) / 2));
-        sctx.drawImage(video, sx, sy, cw, ch, 0, 0, 64, 88);
-        const pxData = sctx.getImageData(0, 0, 64, 88).data;
-        const res = processStabilityPixels(pxData, 64, 88);
+        // Échantillonne exactement la zone du réticule 63×88 pour mesurer immobilité + netteté optique
+        const crop = computeReticleVideoCrop(video);
+        sctx.drawImage(video, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, sw, sh);
+        const pxData = sctx.getImageData(0, 0, sw, sh).data;
+        const sharp = measureLaplacianFromRgba(pxData, sw, sh);
+        const res = processStabilityPixels(pxData, sw, sh, sharp);
         const stEl = $('tcgScanStatusText');
         if (stEl && res && res.status && !state.identifying) stEl.textContent = res.status;
       } catch (e) {}
@@ -1947,26 +2083,56 @@
     return state.lastCapturedDataUrl ? {dataUrl: state.lastCapturedDataUrl, source: state.lastCaptureSource || 'file'} : null;
   }
 
-  function measureFrameSharpness(srcCanvas) {
-    const sw = 160, sh = 90;
-    const sc = document.createElement('canvas');
-    sc.width = sw; sc.height = sh;
-    const sctx = sc.getContext('2d', {willReadFrequently: true});
-    sctx.drawImage(srcCanvas, 0, 0, sw, sh);
-    const d = sctx.getImageData(0, 0, sw, sh).data;
-    let sum = 0, cnt = 0;
-    for (let y = 2; y < sh - 2; y += 3) {
-      for (let x = 2; x < sw - 5; x += 3) {
-        const i = (y * sw + x) * 4;
-        const j = (y * sw + x + 3) * 4;
-        const l1 = (77 * d[i] + 150 * d[i + 1] + 29 * d[i + 2]) >> 8;
-        const l2 = (77 * d[j] + 150 * d[j + 1] + 29 * d[j + 2]) >> 8;
-        sum += Math.abs(l1 - l2);
+  function measureLaplacianFromRgba(d, w, h) {
+    const lum = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      const p = i * 4;
+      lum[i] = 0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2];
+    }
+    let sum = 0, sum2 = 0, cnt = 0;
+    const mx = Math.max(2, Math.floor(w * 0.08));
+    const my = Math.max(2, Math.floor(h * 0.08));
+    for (let y = my; y < h - my; y++) {
+      const row = y * w;
+      for (let x = mx; x < w - mx; x++) {
+        const k = row + x;
+        // Ignore les zones brûlées par reflet holo (> 248) qui faussent la mesure de netteté
+        if (lum[k] > 248) continue;
+        const lap = 4 * lum[k] - lum[k - 1] - lum[k + 1] - lum[k - w] - lum[k + w];
+        sum += lap;
+        sum2 += lap * lap;
         cnt++;
       }
     }
+    if (cnt < 80) return 0;
+    const mean = sum / cnt;
+    return Math.max(0, (sum2 / cnt) - (mean * mean));
+  }
+
+  function measureFrameSharpness(srcImgOrCanvas) {
+    const sw = 240, sh = 320;
+    const sc = document.createElement('canvas');
+    sc.width = sw; sc.height = sh;
+    const sctx = sc.getContext('2d', {willReadFrequently: true});
+    sctx.drawImage(srcImgOrCanvas, 0, 0, sw, sh);
+    const d = sctx.getImageData(0, 0, sw, sh).data;
     sc.width = 0; sc.height = 0;
-    return cnt ? sum / cnt : 0;
+    return measureLaplacianFromRgba(d, sw, sh);
+  }
+
+  async function measureDataUrlSharpness(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return 0;
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = dataUrl;
+      });
+      return measureFrameSharpness(img);
+    } catch (e) {
+      return 0;
+    }
   }
 
   async function makeScanThumbnail(dataUrl) {
@@ -2174,7 +2340,93 @@
   //  - les codes collector / numéros de série (pied de carte y>=0.75),
   //  - l'univers détecté (codes exclusifs + copyrights éditeur + vocabulaire mécanique),
   //  - et élimine le texte long d'attaques/effets pour qu'il ne pollue JAMAIS la recherche de nom.
-  function parseStructuredCardOcr(rawLines, rawBlocks) {
+  // Profils anatomiques dédiés par univers (zones réelles Titre + Identifiant + Prétraitement OCR)
+  const UNIVERSE_SCAN_PROFILES = {
+    Pokemon: {
+      titleZones: ['top'],
+      rois: [
+        { zone: 'top',    x0: 0.04, y0: 0.00, x1: 0.82, y1: 0.17, mode: 'roi', enhance: false, mult: 1.0 },
+        { zone: 'bottom', x0: 0.00, y0: 0.85, x1: 0.66, y1: 1.03, mode: 'roi', enhance: false, mult: 1.2 },
+        { zone: 'bottom', x0: 0.00, y0: 0.85, x1: 0.66, y1: 1.03, mode: 'roi', enhance: true,  mult: 1.2 },
+        { zone: 'bottom', x0: 0.36, y0: 0.85, x1: 1.00, y1: 1.03, mode: 'roi', enhance: false, mult: 1.0 }
+      ]
+    },
+    MTG: {
+      titleZones: ['top'],
+      rois: [
+        { zone: 'top',        x0: 0.03, y0: 0.02, x1: 0.84, y1: 0.14, mode: 'roi',        enhance: false, mult: 1.0 },
+        { zone: 'mid_banner', x0: 0.03, y0: 0.53, x1: 0.90, y1: 0.65, mode: 'roi',        enhance: false, mult: 1.0 },
+        // Footer Magic : texte blanc très fin sur bordure noire -> inversion blanc-sur-noir indispensable
+        { zone: 'bottom',     x0: 0.01, y0: 0.88, x1: 0.68, y1: 1.02, mode: 'roi_invert', enhance: false, mult: 1.45 },
+        { zone: 'bottom',     x0: 0.01, y0: 0.88, x1: 0.68, y1: 1.02, mode: 'roi',        enhance: false, mult: 1.35 }
+      ]
+    },
+    'One Piece': {
+      titleZones: ['lower_title', 'mid_banner', 'top'],
+      rois: [
+        // Sur One Piece, le nom de la carte est en bas de carte (71% - 89%) et le code OPxx-xxx tout en bas à droite
+        { zone: 'lower_title', x0: 0.05, y0: 0.70, x1: 0.95, y1: 0.89, mode: 'roi',        enhance: false, mult: 1.1 },
+        { zone: 'bottom',      x0: 0.54, y0: 0.87, x1: 1.00, y1: 1.02, mode: 'roi',        enhance: true,  mult: 1.4 },
+        { zone: 'bottom',      x0: 0.54, y0: 0.87, x1: 1.00, y1: 1.02, mode: 'roi_invert', enhance: false, mult: 1.4 }
+      ]
+    },
+    'Yu-Gi-Oh!': {
+      titleZones: ['top'],
+      rois: [
+        { zone: 'top',      x0: 0.05, y0: 0.02, x1: 0.88, y1: 0.14, mode: 'roi', enhance: false, mult: 1.1 },
+        // Code set sous l'artwork à droite (ex: LOB-FR001)
+        { zone: 'set_code', x0: 0.52, y0: 0.67, x1: 0.98, y1: 0.80, mode: 'roi', enhance: true,  mult: 1.45 },
+        // Passcode unique 8 chiffres en bas à gauche (ex: 89631139)
+        { zone: 'passcode', x0: 0.01, y0: 0.90, x1: 0.44, y1: 1.02, mode: 'roi', enhance: true,  mult: 1.55 }
+      ]
+    },
+    Lorcana: {
+      titleZones: ['mid_banner', 'top'],
+      rois: [
+        { zone: 'mid_banner', x0: 0.04, y0: 0.48, x1: 0.84, y1: 0.67, mode: 'roi_invert', enhance: false, mult: 1.15 },
+        { zone: 'mid_banner', x0: 0.04, y0: 0.48, x1: 0.84, y1: 0.67, mode: 'roi',        enhance: false, mult: 1.15 },
+        { zone: 'bottom',     x0: 0.01, y0: 0.89, x1: 0.66, y1: 1.02, mode: 'roi_invert', enhance: false, mult: 1.4 }
+      ]
+    },
+    Digimon: {
+      titleZones: ['lower_title', 'mid_banner', 'top'],
+      rois: [
+        { zone: 'lower_title', x0: 0.08, y0: 0.66, x1: 0.92, y1: 0.84, mode: 'roi', enhance: false, mult: 1.1 },
+        { zone: 'bottom',      x0: 0.55, y0: 0.86, x1: 1.00, y1: 1.02, mode: 'roi', enhance: true,  mult: 1.35 }
+      ]
+    },
+    'Dragon Ball': {
+      titleZones: ['mid_banner', 'lower_title', 'top'],
+      rois: [
+        { zone: 'lower_title', x0: 0.06, y0: 0.72, x1: 0.94, y1: 0.90, mode: 'roi', enhance: false, mult: 1.1 },
+        { zone: 'bottom',      x0: 0.55, y0: 0.88, x1: 1.00, y1: 1.02, mode: 'roi', enhance: true,  mult: 1.4 }
+      ]
+    },
+    'Star Wars': {
+      titleZones: ['top'],
+      rois: [
+        { zone: 'top',    x0: 0.08, y0: 0.02, x1: 0.92, y1: 0.18, mode: 'roi',        enhance: false, mult: 1.1 },
+        { zone: 'bottom', x0: 0.00, y0: 0.88, x1: 0.55, y1: 1.02, mode: 'roi_invert', enhance: false, mult: 1.4 }
+      ]
+    },
+    _default: {
+      titleZones: ['top', 'mid_banner', 'lower_title'],
+      rois: [
+        { zone: 'top',    x0: 0.00, y0: 0.00, x1: 1.00, y1: 0.18, mode: 'roi',        enhance: false, mult: 1.0 },
+        { zone: 'bottom', x0: 0.00, y0: 0.85, x1: 1.00, y1: 1.03, mode: 'roi',        enhance: false, mult: 1.1 },
+        { zone: 'bottom', x0: 0.00, y0: 0.85, x1: 1.00, y1: 1.03, mode: 'roi',        enhance: true,  mult: 1.1 },
+        { zone: 'bottom', x0: 0.00, y0: 0.88, x1: 0.68, y1: 1.03, mode: 'roi_invert', enhance: false, mult: 1.35 }
+      ]
+    }
+  };
+
+  function quickDetectUniverse(rawLines, rawBlocks) {
+    if (state.lockedUniverse) return state.lockedUniverse;
+    const pre = parseStructuredCardOcr(rawLines || [], rawBlocks || [], null);
+    return pre ? pre.detectedUniverse : null;
+  }
+
+  function parseStructuredCardOcr(rawLines, rawBlocks, lockedUniverse) {
     const lines = Array.isArray(rawLines) ? rawLines.map(s => String(s || '').trim()).filter(Boolean) : [];
     const blocks = Array.isArray(rawBlocks) && rawBlocks.length
       ? rawBlocks.map(b => ({
@@ -2197,6 +2449,7 @@
     const fractions = [];
     const opCodes = [];
     const ygoCodes = [];
+    const ygoPasscodes = [];
     const dgCodes = [];
     const dbsCodes = [];
     const swuCodes = [];
@@ -2210,7 +2463,6 @@
 
     for (const m of fullText.matchAll(/\b((?:TG|GG|SV|RC|SH)?\d{1,3})\s*\/\s*((?:TG|GG|SV|RC)?\d{1,3}[A-Za-z]?)\b/gi)) {
       const n1 = m[1].toUpperCase(), n2 = m[2].toUpperCase();
-      // Évite les stats ATK/DEF type 2500/2100 (>= 4 chiffres déjà exclus) ou dates
       const v1 = parseInt(n1.replace(/\D/g, ''), 10), v2 = parseInt(n2.replace(/\D/g, ''), 10);
       if (v2 >= 10 && v2 <= 450 && v1 >= 1 && v1 <= Math.max(v2 * 3, v2 + 150)) {
         pushUniq(fractions, `${n1}/${n2}`);
@@ -2221,8 +2473,18 @@
     }
     for (const m of fullText.matchAll(/\b([A-Z0-9]{3,5})[-–]([A-Z]{0,2}\d{3})\b/g)) {
       const cand = `${m[1].toUpperCase()}-${m[2].toUpperCase()}`;
-      if (!/^(?:OP|EB|ST|PRB|BT|EX|FB|FS|SD|SOR|SHD|TWI|JTL|LOF|MLP|ALT)\d*/i.test(cand)) {
+      if (!/^(?:OP|EB|ST|PRB|BT|EX|FB|FS|SD|SOR|SHD|TWI|JTL|LOF|MLP|ALT|PR)\d*/i.test(cand)) {
         pushUniq(ygoCodes, cand);
+      }
+    }
+    // Passcode unique Yu-Gi-Oh! (8 chiffres en bas à gauche, hors années de copyright)
+    const passcodeZoneText = blocks
+      .filter(b => b.zone === 'passcode' || b.zone === 'bottom')
+      .map(b => b.text)
+      .join(' ');
+    for (const m of passcodeZoneText.matchAll(/\b(\d{8})\b/g)) {
+      if (!/^(19|20)\d{2}(19|20)\d{2}$/.test(m[1])) {
+        pushUniq(ygoPasscodes, m[1]);
       }
     }
     for (const m of fullText.matchAll(/\b((?:BT|EX)\d{1,2}[-–]\d{2,3})\b/gi)) {
@@ -2244,20 +2506,41 @@
     for (const m of fullText.matchAll(/\b((?:MLP|KY)[-_][A-Z]{1,4}[-_]\d{2,4})\b/gi)) {
       pushUniq(mlpCodes, m[1].toUpperCase());
     }
-    for (const m of fullText.matchAll(/\b((?:SVP|SWSH|SM|XY|BW|HGSS|DP)\s*[-· ]?\s*(?:EN|FR)?\s*\d{2,3}|(?:XY|SM|SV|S|BW|DP)-P)\b/gi)) {
-      pushUniq(promoCodes, m[1].toUpperCase().replace(/\s+/g, ' ').trim());
+    // Promos Pokémon (normalise les erreurs OCR courantes : 5VP->SVP, SW5H->SWSH, O->0 dans le n°, 1-3 chiffres + JP xx/SV-P)
+    const promoNormText = fullText
+      .replace(/\b5VP\b/gi, 'SVP')
+      .replace(/\bSW5H\b/gi, 'SWSH')
+      .replace(/\b5WSH\b/gi, 'SWSH')
+      .replace(/\bSVP\s*FR\b/gi, 'SVP')
+      .replace(/\bSVP\s*EN\b/gi, 'SVP');
+    for (const m of promoNormText.matchAll(/\b((?:SVP|SWSH|SM|XY|BW|HGSS|DP|MEP)\s*[-· ]?\s*(?:EN|FR|DE|ES|IT)?\s*[O0-9]{1,3}|\d{1,3}\s*\/\s*(?:XY|SM|SV|S|BW|DP)-P|(?:XY|SM|SV|S|BW|DP)-P)\b/gi)) {
+      const fixedP = m[1]
+        .toUpperCase()
+        .replace(/\s+/g, ' ')
+        .replace(/([A-Z]\s*)O(\d)/g, '$10$2')
+        .replace(/(\d)O(\d?)/g, '$10$2')
+        .trim();
+      pushUniq(promoCodes, fixedP);
     }
     const bottomText = blocks.filter(b => b.zone === 'bottom').map(b => b.text).join(' ');
-    for (const m of bottomText.matchAll(/\b([A-Z0-9]{3,4})\s*[·•.\-]?\s*(?:EN|FR|JP|DE|ES|IT|PT)/g)) {
-      if (!/^\d+$/.test(m[1])) pushUniq(mtgSetCodes, m[1].toUpperCase());
+    for (const m of bottomText.matchAll(/\b([A-Z0-9]{3,4})\s*[·•.\-*★]?\s*(?:EN|FR|JP|DE|ES|IT|PT)\b/g)) {
+      if (!/^\d+$/.test(m[1]) && !/^(SVP|SWSH|SM|XY|BW|MEP)$/.test(m[1])) {
+        pushUniq(mtgSetCodes, m[1].toUpperCase());
+      }
     }
-    // Numero collector MTG : ligne courte du bas type 'R 0246' (souvent lu 'MO246') ou '0246'
+    // Numéro collector MTG : 'R 0246', 'M 0012', 'C 145/280', 'U 0089', ou '0246'
     const mtgCollectorNums = [];
     for (const b of blocks.filter(b => b.zone === 'bottom')) {
-      const mC = b.text.trim().match(/^[A-Z]{0,2}\s?[O0]?(\d{3,4})(?:\s*\/\s*\d{3,4})?$/);
-      if (mC) pushUniq(mtgCollectorNums, String(parseInt(mC[1], 10)));
+      const trimmed = b.text.trim();
+      const mC = trimmed.match(/^[CURMSPLT]{0,2}\s?[O0]?(\d{1,4})(?:\s*\/\s*\d{1,4})?$/i);
+      if (mC && !/^(19|20)\d{2}$/.test(mC[1])) {
+        pushUniq(mtgCollectorNums, String(parseInt(mC[1], 10)));
+      }
+      for (const mIn of trimmed.matchAll(/\b[CURMSPLT]\s+[O0]?(\d{1,4})(?:\s*\/\s*\d{1,4})?\b/g)) {
+        if (!/^(19|20)\d{2}$/.test(mIn[1])) pushUniq(mtgCollectorNums, String(parseInt(mIn[1], 10)));
+      }
     }
-    // Toutes les lectures brutes de fractions (votes multi-passes, sans filtre) + lignes porteuses (abreviation d'extension)
+    // Toutes les lectures brutes de fractions + lignes porteuses (abréviation d'extension)
     const fractionReadings = [];
     const fractionLines = [];
     for (const ln of lines) {
@@ -2268,23 +2551,21 @@
       }
       if (hit) pushUniq(fractionLines, ln.toUpperCase());
     }
-    const nameLines = [];
-    blocks.filter(b => b.zone === 'top').forEach(b => { if (b.text.length >= 3 && b.text.length <= 60) pushUniq(nameLines, b.text); });
-    lines.slice(0, 4).forEach(t => { if (t.length >= 3 && t.length <= 60) pushUniq(nameLines, t); });
 
     // 2. Détection multi-signaux de l'univers (12 TCG)
     const uScores = {};
     const addU = (u, pts) => { uScores[u] = (uScores[u] || 0) + pts; };
     if (opCodes.length) addU('One Piece', 14);
     if (ygoCodes.length) addU('Yu-Gi-Oh!', 12);
+    if (ygoPasscodes.length) addU('Yu-Gi-Oh!', 14);
     if (dgCodes.length) addU('Digimon', 11);
     if (dbsCodes.length) addU('Dragon Ball', 13);
     if (swuCodes.length) addU('Star Wars', 13);
     if (fabCodes.length) addU('Flesh and Blood', 13);
     if (altCodes.length) addU('Altered', 14);
     if (mlpCodes.length) addU('MLP', 14);
-    if (promoCodes.length) addU('Pokemon', 12);
-    if (mtgSetCodes.length) addU('MTG', 9);
+    if (promoCodes.length) addU('Pokemon', 14);
+    if (mtgSetCodes.length) addU('MTG', 10);
     if (fractions.length) {
       addU('Pokemon', 6);
       addU('Lorcana', 3);
@@ -2292,14 +2573,14 @@
     }
 
     // Copyrights éditeurs & marqueurs mécaniques exclusifs
-    if (/\b(pokemon|pokémon|nintendo|creatures|game\s*freak|faiblesse|retraite|weakness|retreat|vmax|vstar|pokémon-ex|pokemon-ex|tera| Teracristal)\b/i.test(fullText) || /\b(pv|hp|kp|ps)\s*\d{2,3}\b|\b\d{2,3}\s*(pv|hp|kp|ps)\b/i.test(fullText)) {
-      addU('Pokemon', 11);
+    if (/\b(pokemon|pokémon|nintendo|creatures|game\s*freak|faiblesse|retraite|weakness|retreat|vmax|vstar|pokémon-ex|pokemon-ex|tera|teracristal|evolution\s+de|evolves\s+from)\b/i.test(fullText) || /\b(pv|hp|kp|ps)\s*\d{2,3}\b|\b\d{2,3}\s*(pv|hp|kp|ps)\b/i.test(fullText)) {
+      addU('Pokemon', 12);
     }
-    if (/\b(konami|kazuki\s*takahashi|studio\s*dice)\b/i.test(fullText) || /\batk\s*\/\s*\d+|\bdef\s*\/\s*\d+/i.test(fullText)) {
-      addU('Yu-Gi-Oh!', 13);
+    if (/\b(konami|kazuki\s*takahashi|studio\s*dice|shueisha)\b/i.test(fullText) || /\batk\s*\/\s*\d+|\bdef\s*\/\s*\d+/i.test(fullText)) {
+      addU('Yu-Gi-Oh!', 14);
     }
-    if (/\b(don!!|counter\s*\+\d+|contre\s*\+\d+|eiichiro\s*oda|\[on\s*play\]|\[main\]|\[trigger\])\b/i.test(fullText)) {
-      addU('One Piece', 12);
+    if (/\b(don!!|counter\s*\+\d+|contre\s*\+\d+|eiichiro\s*oda|\[on\s*play\]|\[main\]|\[trigger\]|\[activate)\b/i.test(fullText)) {
+      addU('One Piece', 13);
     }
     if (/\b(digivolve|akiyoshi\s*hongo|digimon|inherited\s*effect)\b/i.test(fullText)) {
       addU('Digimon', 13);
@@ -2307,10 +2588,10 @@
     if (/\b(bird\s*studio|dragon\s*ball|awaken|auto\s*once\s*per\s*turn|z-leader|z-battle)\b/i.test(fullText)) {
       addU('Dragon Ball', 13);
     }
-    if (/\b(wizards\s*of\s*the\s*coast|planeswalker|instant|sorcery|ephemere|rituel|enchantement|enchantment|artefact|artifact|trample|flying|lifelink|deathtouch)\b/i.test(fullNorm)) {
-      addU('MTG', 11);
+    if (/\b(wizards\s*of\s*the\s*coast|planeswalker|instant|sorcery|ephemere|rituel|enchantement|enchantment|artefact|artifact|creature\s*[-—]|trample|flying|lifelink|deathtouch|pietinement|vol|lien\s+de\s+vie)\b/i.test(fullNorm)) {
+      addU('MTG', 12);
     }
-    if (/\b(disney|ravensburger|lorcana|illumineer|dreamborn|storyborn|floodborn)\b/i.test(fullNorm)) {
+    if (/\b(disney|ravensburger|lorcana|illumineer|dreamborn|storyborn|floodborn|glimmer)\b/i.test(fullNorm)) {
       addU('Lorcana', 14);
     }
     if (/\b(legend\s*story|flesh\s*and\s*blood|attack\s*reaction|defense\s*reaction)\b/i.test(fullNorm)) {
@@ -2329,16 +2610,18 @@
       addU('MLP', 13);
     }
 
-    let detectedUniverse = null;
-    let bestUScore = 0;
-    for (const [u, sc] of Object.entries(uScores)) {
-      if (sc > bestUScore) { bestUScore = sc; detectedUniverse = u; }
+    let detectedUniverse = lockedUniverse || null;
+    if (!detectedUniverse) {
+      let bestUScore = 0;
+      for (const [u, sc] of Object.entries(uScores)) {
+        if (sc > bestUScore) { bestUScore = sc; detectedUniverse = u; }
+      }
+      if (bestUScore < 7) detectedUniverse = null;
     }
-    if (bestUScore < 7) detectedUniverse = null;
 
-    // 3. Extraction propre des candidats de TITRE (jamais les phrases d'attaques !)
+    // 3. Extraction propre des candidats de TITRE adaptée à l'anatomie de l'univers détecté
     const ruleNoiseRe = /\b(inflige|degats|damage|pendant|prochain|adversaire|opponent|piochez|draw|search|shuffle|melangez|discard|defaussez|attachez|attach|lancez|coin|flip|weakness|faiblesse|retreat|retraite|resistance|illus|illustrateur|nintendo|creatures|game\s*freak|konami|bandai|wizards|disney|ravensburger|lucasfilm|all\s*rights|reserved)\b/i;
-    const headerTrashRe = /^(basic|base|basico|basis|stage\s*\d|niveau\s*\d|fase\s*\d|phase\s*\d|trainer|dresseur|entrenador|supporter|item|objet|stade|stadium|energy|energie|leader|character|event|personnage|evenement|action|equipment|unit|upgrade)$/i;
+    const headerTrashRe = /^(basic|base|basico|basis|stage\s*\d|niveau\s*\d|fase\s*\d|phase\s*\d|trainer|dresseur|entrenador|supporter|item|objet|stade|stadium|energy|energie|leader|character|event|personnage|evenement|action|equipment|unit|upgrade|promo|pokemon|pokémon)$/i;
 
     const cleanCandidateTitle = (raw) => {
       let s = String(raw || '')
@@ -2352,8 +2635,7 @@
         .replace(/^[-–—0-9/+#*.,:;]+\s*/, '')
         .replace(/\s*[-–—0-9/+#*.,:;]+$/, '')
         .trim();
-      // Garde le suffixe EX / GX / V / VMAX / VSTAR s'il fait partie du nom
-      if (s.length < 2 || s.length > 40) return '';
+      if (s.length < 2 || s.length > 44) return '';
       const folded = s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
       if (headerTrashRe.test(folded)) return '';
       if (ruleNoiseRe.test(folded)) return '';
@@ -2363,8 +2645,8 @@
       return s;
     };
 
-    const bannerUsesMid = ['One Piece', 'Lorcana', 'Digimon', 'Dragon Ball'].includes(detectedUniverse || '');
-    const titleZones = bannerUsesMid ? ['mid_banner', 'top'] : ['top', 'mid_banner'];
+    const univProfile = (detectedUniverse && UNIVERSE_SCAN_PROFILES[detectedUniverse]) || UNIVERSE_SCAN_PROFILES._default;
+    const titleZones = univProfile.titleZones || ['top', 'mid_banner', 'lower_title'];
     const titleCandidates = [];
     for (const z of titleZones) {
       const zBlocks = blocks
@@ -2375,28 +2657,33 @@
         if (cleaned) pushUniq(titleCandidates, cleaned);
       }
     }
-    // Si aucune zone connue n'a donné de titre (ex: TextDetector sans yRel précis), tenter les 3 premières lignes courtes
     if (!titleCandidates.length) {
-      for (const ln of lines.slice(0, 4)) {
+      for (const ln of lines.slice(0, 5)) {
         const cleaned = cleanCandidateTitle(ln);
         if (cleaned) pushUniq(titleCandidates, cleaned);
       }
     }
 
-    // 4. Indices d'édition / anniversaire (ex: 30 ans, 25th, Celebrations, Promo, 1st Edition)
+    const nameLines = [];
+    blocks
+      .filter(b => titleZones.includes(b.zone) || b.zone === 'top')
+      .forEach(b => { if (b.text.length >= 3 && b.text.length <= 60) pushUniq(nameLines, b.text); });
+    lines.slice(0, 4).forEach(t => { if (t.length >= 3 && t.length <= 60) pushUniq(nameLines, t); });
+
+    // 4. Indices d'édition / anniversaire (ATTENTION : 'promo' reste un indicateur séparé `isPromoHint` pour ne jamais bloquer les promos !)
     const editionHints = [];
-    for (const m of fullNorm.matchAll(/\b(30\s*ans|30th|25\s*ans|25th|20\s*ans|20th|celebrations|generations|promo|1st\s*edition|edition\s*1)\b/gi)) {
+    for (const m of fullNorm.matchAll(/\b(30\s*ans|30th|25\s*ans|25th|20\s*ans|20th|celebrations|generations|1st\s*edition|edition\s*1)\b/gi)) {
       pushUniq(editionHints, m[1].toLowerCase());
     }
+    const isPromoHint = promoCodes.length > 0 || /\bpromo\b/i.test(fullNorm);
 
     const allCodes = [
       ...opCodes, ...ygoCodes, ...dgCodes, ...dbsCodes,
       ...swuCodes, ...fabCodes, ...altCodes, ...mlpCodes, ...promoCodes
     ];
     const primaryTitle = titleCandidates[0] || '';
-    const primaryNumber = allCodes[0] || fractions[0] || '';
+    const primaryNumber = allCodes[0] || fractions[0] || (ygoPasscodes[0] || '');
 
-    // Construit une requête courte, propre et non polluée par le texte des attaques
     const cleanQueryParts = [];
     if (primaryTitle) cleanQueryParts.push(primaryTitle);
     else if (titleCandidates[1]) cleanQueryParts.push(titleCandidates[1]);
@@ -2410,9 +2697,11 @@
       primaryTitle,
       fractions: fractions.slice(0, 4),
       codes: allCodes.slice(0, 6),
+      ygoPasscodes: ygoPasscodes.slice(0, 3),
       mtgSetCodes: mtgSetCodes.slice(0, 3),
       primaryNumber,
       editionHints,
+      isPromoHint,
       fractionReadings: fractionReadings.slice(0, 16),
       fractionLines: fractionLines.slice(0, 8),
       nameLines: nameLines.slice(0, 12),
@@ -2422,22 +2711,24 @@
       rawPreviewLines: [
         ...titleCandidates.slice(0, 2),
         ...(primaryNumber ? [primaryNumber] : []),
+        ...(isPromoHint ? ['Promo'] : []),
         ...editionHints.slice(0, 1)
       ].filter(Boolean)
     };
   }
 
-  async function nativeRecognizeText(dataUrl) {
+  async function nativeRecognizeText(dataUrl, mode = 'full') {
     const b = window.TCGAndroidBridge;
     if (!b) return null;
-    if (typeof b.recognizeTextBase64Async === 'function') {
+    const useRoiBridge = typeof b.recognizeTextRoiAsync === 'function';
+    if (useRoiBridge || typeof b.recognizeTextBase64Async === 'function') {
       return await new Promise((resolve) => {
         const id = 'ocr_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
         window.__tcgOcrCallbacks = window.__tcgOcrCallbacks || {};
         const timer = setTimeout(() => {
           delete window.__tcgOcrCallbacks[id];
           resolve(null);
-        }, 20000);
+        }, 16000);
         window.__tcgOcrCallbacks[id] = (res) => {
           clearTimeout(timer);
           delete window.__tcgOcrCallbacks[id];
@@ -2448,7 +2739,8 @@
           if (cb) cb(JSON.stringify(obj));
         });
         try {
-          b.recognizeTextBase64Async(dataUrl, id);
+          if (useRoiBridge) b.recognizeTextRoiAsync(dataUrl, id, mode || 'full');
+          else b.recognizeTextBase64Async(dataUrl, id);
         } catch (e) {
           clearTimeout(timer);
           delete window.__tcgOcrCallbacks[id];
@@ -2615,19 +2907,25 @@
           }
           out.cardBox = { x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 };
           const bw = Math.max(0.05, box.x1 - box.x0), bh = Math.max(0.05, box.y1 - box.y0);
-          const zonePass = async (c0, c1, zone, enhance, mult) => {
-            // c0/c1 : fractions de la hauteur de CARTE (peuvent déborder légèrement : marge de sécurité)
-            const y0 = Math.max(0, box.y0 + c0 * bh), y1 = Math.min(1, box.y0 + c1 * bh);
-            const srcH = Math.max(8, Math.round((y1 - y0) * H0));
-            const srcW = Math.max(8, Math.round(bw * W0));
-            const sc = Math.max(0.5, Math.min(3, 1800 / srcW)) * (mult || 1);
+          const preUniverse = quickDetectUniverse(ocrRawLines, ocrRawBlocks);
+          const scanProfile = (preUniverse && UNIVERSE_SCAN_PROFILES[preUniverse]) || UNIVERSE_SCAN_PROFILES._default;
+
+          const runProfileRoi = async (roi) => {
+            const rx0 = Math.max(0, box.x0 + (roi.x0 ?? 0) * bw);
+            const rx1 = Math.min(1, box.x0 + (roi.x1 ?? 1) * bw);
+            const ry0 = Math.max(0, box.y0 + (roi.y0 ?? 0) * bh);
+            const ry1 = Math.min(1, box.y0 + (roi.y1 ?? 1) * bh);
+            const srcW = Math.max(8, Math.round((rx1 - rx0) * W0));
+            const srcH = Math.max(8, Math.round((ry1 - ry0) * H0));
+            const sc = Math.max(0.5, Math.min(3.2, 1600 / Math.max(srcW, 120))) * (roi.mult || 1);
             const zc = document.createElement('canvas');
-            zc.width = Math.round(srcW * sc); zc.height = Math.round(srcH * sc);
+            zc.width = Math.max(16, Math.round(srcW * sc));
+            zc.height = Math.max(16, Math.round(srcH * sc));
             const zx = zc.getContext('2d');
             zx.imageSmoothingQuality = 'high';
-            if (enhance) zx.filter = 'grayscale(1) contrast(1.6)';
-            zx.drawImage(img, Math.round(box.x0 * W0), Math.round(y0 * H0), srcW, srcH, 0, 0, zc.width, zc.height);
-            const raw = await nativeRecognizeText(zc.toDataURL('image/jpeg', 0.95));
+            if (roi.enhance) zx.filter = 'grayscale(1) contrast(1.32)';
+            zx.drawImage(img, Math.round(rx0 * W0), Math.round(ry0 * H0), srcW, srcH, 0, 0, zc.width, zc.height);
+            const raw = await nativeRecognizeText(zc.toDataURL('image/jpeg', 0.94), roi.mode || 'roi');
             zc.width = 0; zc.height = 0;
             if (!raw) return;
             const zr = JSON.parse(raw);
@@ -2637,13 +2935,19 @@
               const txt = String((b && b.text) || '').trim();
               if (!txt) continue;
               ocrRawLines.push(txt);
-              ocrRawBlocks.push({ text: txt, zone, yRel: y0 + Number(b.yRel ?? 0.5) * (y1 - y0), xRel: Number(b.xRel || 0), hRel: Number(b.hRel ?? 0.2) * (y1 - y0) });
+              ocrRawBlocks.push({
+                text: txt,
+                zone: roi.zone || 'body',
+                yRel: ry0 + Number(b.yRel ?? 0.5) * (ry1 - ry0),
+                xRel: rx0 + Number(b.xRel ?? 0) * (rx1 - rx0),
+                hRel: Number(b.hRel ?? 0.2) * (ry1 - ry0)
+              });
             }
           };
-          await zonePass(-0.02, 0.17, 'top', false);
-          await zonePass(0.85, 1.04, 'bottom', false);
-          await zonePass(0.85, 1.04, 'bottom', true);
-          await zonePass(0.79, 1.04, 'bottom', false, 0.67);
+
+          for (const roi of (scanProfile.rois || [])) {
+            await runProfileRoi(roi);
+          }
         } catch (e) {}
       }
       if (!ocrRawLines.length && typeof window.TextDetector === 'function') {
@@ -2665,7 +2969,7 @@
         } catch (e) {}
       }
       if (ocrRawLines.length) {
-        const parsed = parseStructuredCardOcr(ocrRawLines, ocrRawBlocks);
+        const parsed = parseStructuredCardOcr(ocrRawLines, ocrRawBlocks, state.lockedUniverse);
         if (out.cardBox) parsed.cardBox = out.cardBox;
         out.structuredOcr = parsed;
         out.clientOcrText = parsed.cleanQuery || parsed.titleCandidates.slice(0, 2).join(' ');
@@ -2688,12 +2992,71 @@
     return out;
   }
 
+  async function captureBestSharpFrame(maxWaitStableMs) {
+    const video = $('tcgScanVideo');
+    if (!(video && video.readyState >= 2 && video.videoWidth > 0)) {
+      return grabVideoFrameDataUrl();
+    }
+    const stEl = $('tcgScanStatusText');
+    const waitBudget = Math.max(0, Number(maxWaitStableMs || 0));
+    if (waitBudget > 0) {
+      const t0 = performance.now();
+      while ((performance.now() - t0) < waitBudget && (state.stabilityPct < 55 || state.lastSharpness < MIN_LIVE_SHARPNESS)) {
+        if (stEl && !state.identifying) {
+          stEl.textContent = state.lastSharpness < MIN_LIVE_SHARPNESS
+            ? 'Mise au point en cours — gardez la carte immobile…'
+            : 'Stabilisation…';
+        }
+        await new Promise(r => setTimeout(r, 85));
+      }
+    }
+
+    // 1. Photo pleine résolution IMMEDIATEMENT (avant toute vibration ou mouvement de main)
+    const wantHiRes = state.scanMode !== 'multi';
+    const hiResPromise = wantHiRes ? grabHighResStillDataUrl() : Promise.resolve(null);
+
+    // 2. Rafale vidéo courte (3 frames × 90 ms) pour filet de sécurité & comparaison de netteté
+    const videoBurst = await grabSharpestVideoFrameDataUrl(3, 90);
+    const hiResUrl = await hiResPromise;
+
+    // 3. Vibration SEULEMENT après la fin réelle de la prise de vue optique
+    if (navigator.vibrate) {
+      try { navigator.vibrate(20); } catch (e) {}
+    }
+
+    const videoSharp = videoBurst
+      ? (Number(videoBurst.sharpness) || await measureDataUrlSharpness(videoBurst.dataUrl))
+      : 0;
+    const hiResSharp = hiResUrl ? await measureDataUrlSharpness(hiResUrl) : 0;
+
+    let chosenUrl = videoBurst ? videoBurst.dataUrl : hiResUrl;
+    let chosenSharp = videoSharp;
+    let altUrl = videoBurst ? (videoBurst.altDataUrl || null) : null;
+
+    // La photo HiRes (12 MP+) l'emporte dès qu'elle est nette ou proche de la frame vidéo
+    if (hiResUrl && (hiResSharp >= MIN_CAPTURE_SHARPNESS || hiResSharp >= videoSharp * 0.72 || !chosenUrl)) {
+      chosenUrl = hiResUrl;
+      chosenSharp = hiResSharp;
+      altUrl = videoBurst ? videoBurst.dataUrl : altUrl;
+    } else if (hiResUrl) {
+      altUrl = hiResUrl;
+    }
+
+    return {
+      dataUrl: chosenUrl,
+      altDataUrl: altUrl,
+      source: 'camera',
+      sharpness: Math.round(chosenSharp),
+      isBlurry: chosenSharp > 0 && chosenSharp < MIN_CAPTURE_SHARPNESS
+    };
+  }
+
   async function triggerCapture(source) {
     if (state.identifying || state.bursting) return;
-    const grabbed = await grabSharpestVideoFrameDataUrl(5, 220);
+    const query = $('tcgScanQuickInput') ? $('tcgScanQuickInput').value.trim() : '';
+    const grabbed = await captureBestSharpFrame(source === 'auto' ? 0 : 620);
     const frameUrl = grabbed ? grabbed.dataUrl : null;
     const capSrc = grabbed ? grabbed.source : (source || 'manual');
-    const query = $('tcgScanQuickInput') ? $('tcgScanQuickInput').value.trim() : '';
     if (!frameUrl && !query) {
       notify('Chargez d’abord une photo ou saisissez le nom/numéro avant de lancer le scan.');
       return;
@@ -2711,10 +3074,18 @@
       }
     }
 
-    if (navigator.vibrate) {
-      try { navigator.vibrate(25); } catch (e) {}
+    if (grabbed && grabbed.isBlurry && !query) {
+      notify('⚠️ Photo légèrement floue — reculez à ~20 cm si l’identification échoue.');
     }
+
     if (state.scanMode === 'grading_rv' && frameUrl) {
+      // En Gradation R/V, une photo floue fausse la détection des bordures, coins et défauts de surface
+      if (grabbed && grabbed.isBlurry && grabbed.sharpness > 0 && grabbed.sharpness < 55) {
+        notify('⚠️ Image trop floue pour la gradation — reculez (~22 cm), stabilisez et réessayez.');
+        const stTxt = $('tcgScanStatusText');
+        if (stTxt) stTxt.textContent = 'Image floue — reculez (~22 cm) et réessayez';
+        return;
+      }
       const side = await classifyCardSide(frameUrl);
       if (state.rvStep === 'front') {
         if (side === 'back') {
@@ -2724,7 +3095,7 @@
           return;
         }
         const detCard = await identifyFromImage(frameUrl, query, capSrc, { silentSheet: true });
-        state.rvFront = { dataUrl: frameUrl, card: detCard || state.selectedCard, scanDetails: state.lastScanDetails };
+        state.rvFront = { dataUrl: frameUrl, card: detCard || state.selectedCard, scanDetails: Object.assign({}, state.lastScanDetails || {}, { capture_sharpness: grabbed ? grabbed.sharpness : null }) };
         state.rvStep = 'back';
         if (typeof state._syncScanModeUi === 'function') state._syncScanModeUi();
         notify(`✓ Recto : ${state.rvFront.card?.full_name || 'Carte'} — Retournez pour scanner le Verso.`);
@@ -2755,12 +3126,10 @@
         return;
       }
     }
-    // Identification sur la photo pleine résolution quand elle est disponible (petit texte lisible)
-    const hiResUrl = (frameUrl && !query && capSrc === 'camera') ? await grabHighResStillDataUrl() : null;
-    const identified = await identifyFromImage(hiResUrl || frameUrl, query, capSrc);
+    const identified = await identifyFromImage(frameUrl, query, capSrc);
     if (grabbed && grabbed.altDataUrl && !query && identified
-        && identified.set_name === 'Archive locale') {
-      notify('Première frame illisible — essai sur la frame suivante de la rafale…');
+        && (identified.identification_failed || identified.set_name === 'Archive locale')) {
+      notify('Première prise imparfaite — essai sur la seconde capture…');
       await identifyFromImage(grabbed.altDataUrl, '', capSrc);
     }
   }
@@ -2832,7 +3201,7 @@
     try {
       if (dataUrl || q) {
         try {
-          const ocrMeta = Object.assign({}, structOcr || {}, { manualQuery: hasManualQuery });
+          const ocrMeta = Object.assign({}, structOcr || {}, { manualQuery: hasManualQuery, lockedUniverse: state.lockedUniverse || null });
           const res = await callApi('auto_identify_card', dataUrl || '', q, null, ocrMeta);
           if (res) {
             if (Array.isArray(res.candidates) && res.candidates.length) candidates = res.candidates;
@@ -3838,7 +4207,9 @@
     if (stInit) {
       stInit.textContent = state.autoCapture ? 'Cadrez une carte' : 'Appuyez sur Identifier';
     }
+    if (opts.universe !== undefined) state.lockedUniverse = opts.universe || null;
     if (typeof state._syncScanModeUi === 'function') state._syncScanModeUi();
+    if (typeof state._syncUnivBtnUi === 'function') state._syncUnivBtnUi();
 
     const modal = $('tcgScanModal');
     const sheet = $('tcgScanEntrySheet');

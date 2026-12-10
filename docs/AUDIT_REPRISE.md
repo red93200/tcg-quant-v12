@@ -374,3 +374,23 @@ Ordre des chantiers valide : scanner (cadre + mise au point, section 5quater) ->
 (section 5ter) -> series de prix (celle-ci) -> monetisation seulement ensuite (Play Console 25 USD,
 abonnement 1 EUR/mois, testeur de licence — utilisateur veut d abord valider les fonctionnalites).
 Synergie : Firestore stockera les valorisations de collection, qui exigent ces series.
+
+## 5sexies. Integration des fichiers v2 utilisateur (2026-12-10, commits 14c0fe0 + suivants)
+
+Quatre fichiers fournis par l utilisateur (prepares exterieurement), integres avec verification :
+MainActivity.java (ROI OCR), tcg_scan.js v2, build_mobile_www.py (alias FR/EN, univers, promos),
+tcg_grading.js v2. Mesures : banc net 16/16 (parfait), regression 39/39.
+
+POINT OUVERT — regression mesuree : banc --no-number passe de 7/16 (ancienne version) a 5/16.
+Analyse deja menee :
+- la mecanique visuelle refactorisee (runVisualArtMatch) est SAINE : recadrage symetrique
+  photo/reference {x:0.08,y:0.10,w:0.84,h:0.42}, seuils 0.55/0.11 meme assouplis vs ancien 0.55/0.12 ;
+- la condition de declenchement nfFound a ete corrigee en : (!nfFound || nfDistinctPrints >= 2)
+  car la recherche amelioree arme le piege nfFound (candidats trouves avant le visuel) ;
+- ATTENTION piege demontre : ne PAS utiliser searchNumHead comme condition — il capte les PV et
+  degats d attaque, jamais vide, visuel jamais declenche (0/16 mesure) ;
+- hypothese restante a verifier : les stubs TCGdex pour les noms OCR deformes (PikachuE, PikachueK,
+  Dracaufeu e) — la recherche like: ne trouve peut-etre pas les bonnes impressions, ou les scores
+  ne franchissent plus la marge. Sonde : window.__visDbg dans la webview (steps enter/stubs/scored/pushed/error).
+Mode d emploi de la reprise : lire __visDbg apres un cas --no-number de Mew ex ou Pikachu EX,
+comparer avec les valeurs de correlation de la session du matin (correct 0.99 vs 0.47 max).

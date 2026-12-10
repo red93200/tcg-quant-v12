@@ -1418,9 +1418,12 @@ MOBILE_BRIDGE_SHIM = """<script>
           const explicitCodes = [];
           const pushCode = v => { const u = String(v || '').toUpperCase().replace(/\\s+/g, '').replace('–', '-'); if (u && !explicitCodes.includes(u)) explicitCodes.push(u); };
           (Array.isArray(ocrMeta.codes) ? ocrMeta.codes : []).forEach(pushCode);
-          for (const m of rawForCodes.matchAll(/\\b((?:OP|EB|ST|PRB)\\d{2}[-– ]?\\d{3}|[A-Z0-9]{3,5}[-–][A-Z]{0,2}\\d{3}|(?:BT|EX)\\d{1,2}[-–]\\d{2,3}|(?:FB|FS|SD)\\d{2}[-–]\\d{3}|(?:SOR|SHD|TWI|JTL|LOF)[-· ]?\\d{3}|(?:WTR|ARC|CRU|MON|ELE|EVR|UPR|DYN|OUT|DTD|EVO|HVY|MST|ROS|HNT)\\d{3}|(?:SVP|SWSH|SM|XY|BW|HGSS|DP)\\s*(?:EN|FR)?\\s*\\d{2,3})\\b/gi)) {
+          for (const m of rawForCodes.matchAll(/\\b((?:OP|EB|ST|PRB)\\d{2}[-– ]?\\d{3}|[A-Z0-9]{3,5}[-–][A-Z]{0,2}\\d{3}|(?:BT|EX)\\d{1,2}[-–]\\d{2,3}|(?:FB|FS|SD)\\d{2}[-–]\\d{3}|(?:SOR|SHD|TWI|JTL|LOF)[-· ]?\\d{3}|(?:WTR|ARC|CRU|MON|ELE|EVR|UPR|DYN|OUT|DTD|EVO|HVY|MST|ROS|HNT)\\d{3}|(?:SVP|SWSH|SM|XY|BW|HGSS|DP|MEP)\\s*(?:EN|FR|DE|ES|IT)?\\s*\\d{1,3}|\\d{1,3}\\/(?:SV|S|SM|XY|BW|DP)-P)\\b/gi)) {
             pushCode(m[1]);
           }
+          const ygoPasscodes = Array.isArray(ocrMeta.ygoPasscodes)
+            ? ocrMeta.ygoPasscodes.map(x => String(x || '').replace(/[^0-9]/g, '')).filter(x => x.length === 8)
+            : [];
           // En saisie manuelle type "Pikachu 028" ou "Pikachu XY124", accepte aussi un numéro isolé
           let standaloneNum = '';
           if (!fracList.length && !explicitCodes.length) {
@@ -1430,16 +1433,16 @@ MOBILE_BRIDGE_SHIM = """<script>
             }
           }
 
-          // Détection d'univers sur les 12 TCG
-          let detectedUniverse = ocrMeta.detectedUniverse || null;
+          // Détection d'univers sur les 12 TCG (priorité au verrou utilisateur s'il est actif)
+          let detectedUniverse = ocrMeta.lockedUniverse || ocrMeta.detectedUniverse || null;
           if (!detectedUniverse) {
             if (explicitCodes.some(c => /^(OP|EB|ST|PRB)\\d{2}-?\\d{3}$/.test(c))) detectedUniverse = 'One Piece';
             else if (explicitCodes.some(c => /^(FB|FS|SD)\\d{2}-\\d{3}$/.test(c))) detectedUniverse = 'Dragon Ball';
             else if (explicitCodes.some(c => /^(BT|EX)\\d{1,2}-\\d{2,3}$/.test(c))) detectedUniverse = 'Digimon';
             else if (explicitCodes.some(c => /^(SOR|SHD|TWI|JTL|LOF)-?\\d{3}$/.test(c))) detectedUniverse = 'Star Wars';
             else if (explicitCodes.some(c => /^(WTR|ARC|CRU|MON|ELE|EVR|UPR|DYN|OUT|DTD|EVO|HVY|MST|ROS|HNT)\\d{3}$/.test(c))) detectedUniverse = 'Flesh and Blood';
-            else if (explicitCodes.some(c => /^(SVP|SWSH|SM|XY|BW|HGSS|DP)/.test(c))) detectedUniverse = 'Pokemon';
-            else if (explicitCodes.some(c => /^[A-Z0-9]{3,5}-[A-Z]{2}\\d{3}$/.test(c))) detectedUniverse = 'Yu-Gi-Oh!';
+            else if (explicitCodes.some(c => /^(SVP|SWSH|SM|XY|BW|HGSS|DP|MEP)/.test(c) || /\/(SV|S|SM|XY|BW|DP)-P$/i.test(c))) detectedUniverse = 'Pokemon';
+            else if (ygoPasscodes.length || explicitCodes.some(c => /^[A-Z0-9]{3,5}-[A-Z]{2}\\d{3}$/.test(c))) detectedUniverse = 'Yu-Gi-Oh!';
             else if (/\\b(lorcana|illumineer|ravensburger)\\b/i.test(qNorm)) detectedUniverse = 'Lorcana';
             else if (/\\b(scryfall|planeswalker|wizards)\\b/i.test(qNorm)) detectedUniverse = 'MTG';
             else if (/\\b(riftbound)\\b/i.test(qNorm)) detectedUniverse = 'Riftbound';
@@ -1469,13 +1472,51 @@ MOBILE_BRIDGE_SHIM = """<script>
             altSpec.mods.forEach(m2 => { if (!querySpec.mods.includes(m2)) querySpec.mods.push(m2); });
           }
 
-          const editionHints = Array.isArray(ocrMeta.editionHints) ? ocrMeta.editionHints.slice() : [];
+          // Table d'alias Pokémon FR <-> EN pour éviter tout rejet silencieux lors des fallbacks TCGdex EN (ex: Givrali <-> Glaceon)
+          const PK_FR_EN = {
+            givrali: 'glaceon', noctali: 'umbreon', mentali: 'espeon', nymphali: 'sylveon',
+            phyllali: 'leafeon', aquali: 'vaporeon', voltali: 'jolteon', pyroli: 'flareon', evoli: 'eevee',
+            dracaufeu: 'charizard', tortank: 'blastoise', florizarre: 'venusaur',
+            salameche: 'charmander', reptincel: 'charmeleon', carapuce: 'squirtle', carabaffe: 'wartortle',
+            bulbizarre: 'bulbasaur', herbizarre: 'ivysaur', ectoplasma: 'gengar', fantominus: 'gastly', spectrum: 'haunter',
+            dracolosse: 'dragonite', leviator: 'gyarados', magicarpe: 'magikarp', ronflex: 'snorlax',
+            amphinobi: 'greninja', lokhlass: 'lapras', carchacrok: 'garchomp', mimiqui: 'mimikyu',
+            sulfura: 'moltres', electhor: 'zapdos', artikodin: 'articuno', feunard: 'ninetales', arcanin: 'arcanine',
+            mackogneur: 'machamp', tyranocif: 'tyranitar', metalosse: 'metagross', drattak: 'salamence',
+            bruyverne: 'noivern', pousssacha: 'sprigatito', poussacha: 'sprigatito', chochodile: 'fuecoco', coiffeton: 'quaxly',
+            miaouss: 'meowth', rondoudou: 'jigglypuff', psykokwak: 'psyduck', ramoloss: 'slowpoke', flagadoss: 'slowbro',
+            roigada: 'slowking', cizayox: 'scizor', insecateur: 'scyther', scarhino: 'heracross',
+            démolosse: 'houndoom', demolosse: 'houndoom', corboss: 'honchkrow', dimoret: 'weavile',
+            gallame: 'gallade', pyrax: 'volcarona', tranchodon: 'haxorus', trioxhydre: 'hydreigon',
+            zoroark: 'zoroark', lugulabre: 'chandelure', exagide: 'aegislash', lanssorien: 'dragapult',
+            corvaillus: 'corviknight', flambusard: 'talonflame', miascarade: 'meowscarada', flamigator: 'skeledirge',
+            palmaval: 'quaquaval', malvalame: 'ceruledge', carmadura: 'armarouge', gromago: 'gholdengo',
+            rugis_lune: 'roaring', garde_de_fer: 'iron'
+          };
+          const PK_EN_FR = {};
+          Object.keys(PK_FR_EN).forEach(k => { PK_EN_FR[PK_FR_EN[k]] = k; });
+          const wordMatchesWithAlias = (a, b) => {
+            if (editDistLe1(a, b)) return true;
+            if (PK_FR_EN[a] && editDistLe1(PK_FR_EN[a], b)) return true;
+            if (PK_FR_EN[b] && editDistLe1(a, PK_FR_EN[b])) return true;
+            if (PK_EN_FR[a] && editDistLe1(PK_EN_FR[a], b)) return true;
+            if (PK_EN_FR[b] && editDistLe1(a, PK_EN_FR[b])) return true;
+            return false;
+          };
+          const toEnPokemonQuery = (words) => words.map(w => PK_FR_EN[w] || w).join(' ');
+
+          const rawHints = Array.isArray(ocrMeta.editionHints) ? ocrMeta.editionHints : [];
+          // Retire 'promo' d'editionHints : une carte promo dont le nom de série ne contient pas littéralement 'promo' ne doit pas être pénalisée !
+          const editionHints = rawHints.filter(h => String(h || '').toLowerCase().trim() !== 'promo');
           for (const mEd of qNorm.matchAll(/\\b(30\\s*ans|30th|25\\s*ans|25th|20\\s*ans|20th|celebrations|generations|1st\\s*edition)\\b/gi)) {
             const eh = mEd[1].toLowerCase().replace(/\\s+/g, ' ');
             if (!editionHints.includes(eh)) editionHints.push(eh);
           }
+          const isPromoHint = Boolean(ocrMeta.isPromoHint)
+            || /\\bpromo\\b/i.test(qNorm)
+            || explicitCodes.some(c => /^(SVP|SWSH|SM|XY|BW|HGSS|DP|MEP)/.test(c) || /\/(SV|S|SM|XY|BW|DP)-P$/i.test(c));
 
-          // Évaluateur strict d'un candidat (nom de base + modificateur ex/vmax + numéro collector + univers)
+          // Évaluateur strict d'un candidat (nom de base + alias FR/EN + modificateur ex/vmax + numéro collector + univers)
           const normNumPart = s => String(s || '').trim().toUpperCase().replace(/^0+(\\d)/, '$1');
           const evaluateCandidate = (c) => {
             if (!c || !c.full_name) return null;
@@ -1523,10 +1564,10 @@ MOBILE_BRIDGE_SHIM = """<script>
             let matchedCandWords = 0;
             if (querySpec.idWords.length && cSpec.idWords.length) {
               for (const qw of querySpec.idWords) {
-                if (cSpec.idWords.some(cw => editDistLe1(cw, qw))) matchedQueryWords++;
+                if (cSpec.idWords.some(cw => wordMatchesWithAlias(cw, qw))) matchedQueryWords++;
               }
               for (const cw of cSpec.idWords) {
-                if (querySpec.idWords.some(qw => editDistLe1(cw, qw))) matchedCandWords++;
+                if (querySpec.idWords.some(qw => wordMatchesWithAlias(cw, qw))) matchedCandWords++;
               }
             }
 
@@ -1695,20 +1736,24 @@ MOBILE_BRIDGE_SHIM = """<script>
               const allowU = u => !detectedUniverse || detectedUniverse === u;
               const jobs = [];
 
-              // Connecteur 1 : Pokémon (TCGdex FR + EN avec extraction des vraies cotes Cardmarket EUR !)
-              if (allowU('Pokemon') && (searchName || explicitCodes.some(c => /^(SVP|SWSH|SM|XY|BW)/.test(c)))) {
+              // Connecteur 1 : Pokémon (TCGdex FR + EN avec alias FR<->EN + Promos + vraies cotes Cardmarket EUR !)
+              if (allowU('Pokemon') && (searchName || explicitCodes.some(c => /^(SVP|SWSH|SM|XY|BW|HGSS|DP|MEP)/.test(c)))) {
                 jobs.push((async () => {
                   const tryLangs = tcgLang === 'ja' ? ['ja', 'en'] : (tcgLang !== 'en' ? [tcgLang, 'en'] : ['en', 'fr']);
+                  const enSearchName = toEnPokemonQuery(querySpec.idWords.slice(0, 3));
+                  const enSearchWithMod = [enSearchName, ...querySpec.mods.slice(0, 1)].filter(Boolean).join(' ').trim();
                   for (const lgTry of tryLangs) {
+                    const qBase = (lgTry === 'en' && enSearchName) ? enSearchName : searchName;
+                    const qMod = (lgTry === 'en' && enSearchWithMod) ? enSearchWithMod : searchWithMod;
                     const urls = [];
-                    if (searchName && searchNumHead) {
-                      urls.push(`https://api.tcgdex.net/v2/${lgTry}/cards?pagination:itemsPerPage=10&name=${enc('like:' + searchName)}&localId=${enc('like:' + searchNumHead)}`);
+                    if (qBase && searchNumHead) {
+                      urls.push(`https://api.tcgdex.net/v2/${lgTry}/cards?pagination:itemsPerPage=10&name=${enc('like:' + qBase)}&localId=${enc('like:' + searchNumHead)}`);
                     }
-                    if (searchWithMod) {
-                      urls.push(`https://api.tcgdex.net/v2/${lgTry}/cards?pagination:itemsPerPage=12&name=${enc('like:' + searchWithMod)}`);
+                    if (qMod) {
+                      urls.push(`https://api.tcgdex.net/v2/${lgTry}/cards?pagination:itemsPerPage=14&name=${enc('like:' + qMod)}`);
                     }
-                    if (searchName && searchName !== searchWithMod) {
-                      urls.push(`https://api.tcgdex.net/v2/${lgTry}/cards?pagination:itemsPerPage=10&name=${enc('like:' + searchName)}`);
+                    if (qBase && qBase !== qMod) {
+                      urls.push(`https://api.tcgdex.net/v2/${lgTry}/cards?pagination:itemsPerPage=12&name=${enc('like:' + qBase)}`);
                     }
                     const stubLists = await Promise.all(urls.map(u => getJson(u)));
                     const stubs = [];
@@ -1774,11 +1819,19 @@ MOBILE_BRIDGE_SHIM = """<script>
                 })());
               }
 
-              // Connecteur 2 : Magic: The Gathering (Scryfall multilingue + prix Cardmarket EUR)
-              if (allowU('MTG') && searchName) {
+              // Connecteur 2 : Magic: The Gathering (Scryfall multilingue + set + collector_number + prix Cardmarket EUR)
+              if (allowU('MTG') && (searchName || (Array.isArray(ocrMeta.mtgSetCodes) && ocrMeta.mtgSetCodes.length))) {
                 jobs.push((async () => {
-                  const sfQ = searchNumHead ? `${searchName} cn:${searchNumHead}` : searchName;
-                  const d = await getJson(`https://api.scryfall.com/cards/search?q=${enc(sfQ)}&include_multilingual=true&unique=prints`);
+                  const mtgSet0 = Array.isArray(ocrMeta.mtgSetCodes) && ocrMeta.mtgSetCodes[0] ? String(ocrMeta.mtgSetCodes[0]).toLowerCase() : '';
+                  const mtgCn0 = Array.isArray(ocrMeta.mtgCollectorNums) && ocrMeta.mtgCollectorNums[0] ? String(ocrMeta.mtgCollectorNums[0]) : searchNumHead;
+                  const sfParts = [];
+                  if (searchName) sfParts.push(searchName);
+                  if (mtgSet0) sfParts.push(`e:${mtgSet0}`);
+                  if (mtgCn0) sfParts.push(`cn:${mtgCn0}`);
+                  let d = sfParts.length ? await getJson(`https://api.scryfall.com/cards/search?q=${enc(sfParts.join(' '))}&include_multilingual=true&unique=prints`) : null;
+                  if ((!d || !Array.isArray(d.data) || !d.data.length) && searchName && (mtgSet0 || mtgCn0)) {
+                    d = await getJson(`https://api.scryfall.com/cards/search?q=${enc(searchName)}&include_multilingual=true&unique=prints`);
+                  }
                   ((d && d.data) || []).slice(0, 6).forEach(c => {
                     const faces = c.card_faces || [{}];
                     const im = c.image_uris || faces[0].image_uris || {};
@@ -1807,10 +1860,15 @@ MOBILE_BRIDGE_SHIM = """<script>
                 })());
               }
 
-              // Connecteur 3 : Yu-Gi-Oh! (YGOPRODeck FR + EN + code set exact + Cardmarket EUR)
-              if (allowU('Yu-Gi-Oh!') && (searchName || explicitCodes.length)) {
+              // Connecteur 3 : Yu-Gi-Oh! (Passcode 8 chiffres prioritaire + FR/EN + code set exact + Cardmarket EUR)
+              if (allowU('Yu-Gi-Oh!') && (ygoPasscodes.length || searchName || explicitCodes.length)) {
                 jobs.push((async () => {
                   const ygoTries = [];
+                  if (ygoPasscodes.length) {
+                    const pc = ygoPasscodes[0];
+                    if (detLang === 'fr') ygoTries.push(`https://db.ygoprodeck.com/api/v7/cardinfo.php?id=${enc(pc)}&language=fr`);
+                    ygoTries.push(`https://db.ygoprodeck.com/api/v7/cardinfo.php?id=${enc(pc)}`);
+                  }
                   if (searchName && detLang === 'fr') ygoTries.push(`https://db.ygoprodeck.com/api/v7/cardinfo.php?fname=${enc(searchName)}&language=fr`);
                   if (searchName) ygoTries.push(`https://db.ygoprodeck.com/api/v7/cardinfo.php?fname=${enc(searchName)}`);
                   for (const u of ygoTries) {
@@ -2088,7 +2146,56 @@ MOBILE_BRIDGE_SHIM = """<script>
                 }
                 return false;
               };
-              const nfNameOk = nm => { const k = nfKey(nm); return nfHay.some(h => nfFuzzyHas(h, k)); };
+              const nfNameOk = nm => {
+                const k = nfKey(nm);
+                if (!k) return false;
+                if (nfHay.some(h => nfFuzzyHas(h, k))) return true;
+                // Vérifie les alias FR <-> EN (ex: Givrali lu en FR vs Glaceon renvoyé par TCGdex EN)
+                for (const [frKey, enKey] of Object.entries(PK_FR_EN)) {
+                  if (k.includes(enKey) && nfHay.some(h => nfFuzzyHas(h, frKey))) return true;
+                  if (k.includes(frKey) && nfHay.some(h => nfFuzzyHas(h, enKey))) return true;
+                }
+                return false;
+              };
+              // Utilitaire de corrélation visuelle 32x32 réutilisable (Pokémon Promo/Full-Art, Magic, One Piece Alt/Manga)
+              const runVisualArtMatch = async (photoDataUrl, candidatesWithImg, cropBox, minScore, minMargin) => {
+                if (!photoDataUrl || !String(photoDataUrl).startsWith('data:image/') || !Array.isArray(candidatesWithImg) || !candidatesWithImg.length) return null;
+                const boxP = cropBox || { x: 0.08, y: 0.10, w: 0.84, h: 0.42 };
+                const loadIm = srcU => new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = srcU; });
+                const sigOf = (im, zx, zy, zw, zh) => {
+                  const cv = document.createElement('canvas'); cv.width = 32; cv.height = 32;
+                  const c2 = cv.getContext('2d', { willReadFrequently: true });
+                  c2.drawImage(im, Math.round(zx), Math.round(zy), Math.max(4, Math.round(zw)), Math.max(4, Math.round(zh)), 0, 0, 32, 32);
+                  const px = c2.getImageData(0, 0, 32, 32).data;
+                  const v = new Float32Array(1024); let mm = 0;
+                  for (let i = 0; i < 1024; i++) { const g = 0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]; v[i] = g; mm += g; }
+                  mm /= 1024; let sd = 0;
+                  for (let i = 0; i < 1024; i++) { v[i] -= mm; sd += v[i] * v[i]; }
+                  sd = Math.sqrt(sd / 1024) || 1;
+                  for (let i = 0; i < 1024; i++) v[i] /= sd;
+                  cv.width = 0; cv.height = 0;
+                  return v;
+                };
+                const corr = (a, b) => { let sc = 0; for (let i = 0; i < 1024; i++) sc += a[i] * b[i]; return sc / 1024; };
+                const photo = await loadIm(photoDataUrl);
+                const pw = photo.naturalWidth || photo.width, ph = photo.naturalHeight || photo.height;
+                const photoSig = sigOf(photo, boxP.x * pw, boxP.y * ph, boxP.w * pw, boxP.h * ph);
+                const scored = [];
+                await Promise.all(candidatesWithImg.slice(0, 48).map(async cand => {
+                  try {
+                    const im = await loadIm(cand.imgUrl);
+                    const rw = im.naturalWidth || im.width, rh = im.naturalHeight || im.height;
+                    const refBox = cand.refBox || boxP;
+                    scored.push({ cand, c: corr(photoSig, sigOf(im, refBox.x * rw, refBox.y * rh, refBox.w * rw, refBox.h * rh)) });
+                  } catch (e) {}
+                }));
+                scored.sort((a, b) => b.c - a.c);
+                window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'scored', top: scored.slice(0, 3).map(x => ({ id: x.cand.id || '', c: Math.round(x.c * 1000) / 1000 })) });
+                if (!scored.length) return null;
+                if (scored.length === 1 && scored[0].c >= (minScore || 0.52)) return scored[0];
+                if (scored.length >= 2 && scored[0].c >= (minScore || 0.55) && (scored[0].c - scored[1].c) >= (minMargin || 0.10)) return scored[0];
+                return null;
+              };
               const nfLang = detLang === 'jp' ? 'ja' : (['fr', 'en', 'es', 'de', 'it', 'pt'].includes(detLang) ? detLang : 'fr');
               let nfFound = false;
               const nfPush = (card, proof) => {
@@ -2229,72 +2336,16 @@ MOBILE_BRIDGE_SHIM = """<script>
                   }
                 }
 
-                // Reconnaissance visuelle de secours : quand le numéro est illisible (illustration pleine,
-                // photo floue), compare la signature de l'illustration photographiée aux images officielles
-                // des cartes du même nom. N'accepte qu'un vainqueur net (marge de corrélation).
-                if (!nfFound && args[0] && String(args[0]).startsWith('data:image/') && querySpec.idWords.length) {
-                  try {
-                    const vSearch = querySpec.idWords.slice(0, 2).join(' ');
-                    window.__visDbg = { step: 'enter', vSearch, nfFound: false };
-                    const lgV = tryLangs[0];
-                    const stubArr = await nfGet(`https://api.tcgdex.net/v2/${lgV}/cards?pagination:itemsPerPage=48&name=${encodeURIComponent('like:' + vSearch)}`);
-                    const stubsV = (Array.isArray(stubArr) ? stubArr : []).filter(sv => sv && sv.id && sv.image);
-                    window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'stubs', n: stubsV.length });
-                    if (vSearch.length >= 3 && stubsV.length >= 2) {
-                      const loadIm = src => new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = src; });
-                      const sigOf = (im, zx, zy, zw, zh) => {
-                        const cv = document.createElement('canvas'); cv.width = 32; cv.height = 32;
-                        const c2 = cv.getContext('2d', { willReadFrequently: true });
-                        c2.drawImage(im, Math.round(zx), Math.round(zy), Math.max(4, Math.round(zw)), Math.max(4, Math.round(zh)), 0, 0, 32, 32);
-                        const px = c2.getImageData(0, 0, 32, 32).data;
-                        const v = new Float32Array(1024); let mm = 0;
-                        for (let i = 0; i < 1024; i++) { const g = 0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]; v[i] = g; mm += g; }
-                        mm /= 1024; let sd = 0;
-                        for (let i = 0; i < 1024; i++) { v[i] -= mm; sd += v[i] * v[i]; }
-                        sd = Math.sqrt(sd / 1024) || 1;
-                        for (let i = 0; i < 1024; i++) v[i] /= sd;
-                        cv.width = 0; cv.height = 0;
-                        return v;
-                      };
-                      const photo = await loadIm(args[0]);
-                      // Carte entiere des deux cotes : les zones calculees depuis l emprise OCR du texte sont
-                      // trop instables (le bas illisible decale tout). Le reticule de capture incite deja
-                      // l utilisateur a remplir le cadre avec la carte.
-                      const pw = photo.naturalWidth || photo.width, ph = photo.naturalHeight || photo.height;
-                      const photoSig = sigOf(photo, 0.08 * pw, 0.10 * ph, 0.84 * pw, 0.42 * ph);
-                      const corr = (a, b) => { let sc = 0; for (let i = 0; i < 1024; i++) sc += a[i] * b[i]; return sc / 1024; };
-                      const scored = [];
-                      await Promise.all(stubsV.map(async sb => {
-                        try {
-                          const im = await loadIm(sb.image + '/low.webp');
-                          const rw = im.naturalWidth || im.width, rh = im.naturalHeight || im.height;
-                          scored.push({ sb, c: corr(photoSig, sigOf(im, 0.08 * rw, 0.10 * rh, 0.84 * rw, 0.42 * rh)) });
-                        } catch (e) {}
-                      }));
-                      scored.sort((a, b) => b.c - a.c);
-                      window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'scored', top: scored.slice(0, 3).map(x => ({ id: x.sb.id, c: Math.round(x.c * 1000) / 1000 })) });
-                      if (scored.length >= 2 && scored[0].c >= 0.55 && (scored[0].c - scored[1].c) >= 0.12) {
-                        const d = await nfGet(`https://api.tcgdex.net/v2/${lgV}/cards/${encodeURIComponent(scored[0].sb.id)}`);
-                        if (d && d.name && nfNameOk(d.name)) {
-                          const cd = await nfDexCard(d, lgV);
-                          cd.visual_match = true;
-                          cd.visual_score = Math.round(scored[0].c * 100) / 100;
-                          window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'pushed', id: scored[0].sb.id });
-                          nfPush(cd, 5);
-                        }
-                      }
-                    }
-                  } catch (e) { window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'error', err: String(e).slice(0, 120) }); }
-                }
-
-                // Promos Black Star : le code imprimé (XY124, SWSH123, SVP 044) EST l'identifiant
-                const PROMO_SETS = { SVP: 'svp', SWSH: 'swshp', SM: 'smp', XY: 'xyp', BW: 'bwp', HGSS: 'hgssp', DP: 'dpp' };
+                // 1) Promos Black Star PRIORITAIRES : le code imprimé (SVP 149, SWSH192, SM238, XY124, MEP 012) EST l'identifiant
+                const PROMO_SETS = { SVP: 'svp', SWSH: 'swshp', SM: 'smp', XY: 'xyp', BW: 'bwp', HGSS: 'hgssp', DP: 'dpp', MEP: 'mep' };
                 for (const ec of explicitCodes) {
-                  const mP = String(ec).toUpperCase().replace(/[^A-Z0-9]/g, '').match(/^(SVP|SWSH|SM|XY|BW|HGSS|DP)(?:EN|FR)?([0-9]{2,3})$/);
+                  const mP = String(ec).toUpperCase().replace(/[^A-Z0-9]/g, '').match(/^(SVP|SWSH|SM|XY|BW|HGSS|DP|MEP)(?:EN|FR|DE|ES|IT)?([0-9]{1,3})$/);
                   if (!mP) continue;
                   const sid = PROMO_SETS[mP[1]];
                   const nRaw = String(parseInt(mP[2], 10));
-                  const lids = [mP[1] + mP[2], mP[1] + nRaw, mP[2].padStart(3, '0'), nRaw];
+                  const nPad3 = nRaw.padStart(3, '0');
+                  const nPad2 = nRaw.padStart(2, '0');
+                  const lids = [...new Set([mP[1] + nPad3, mP[1] + mP[2], mP[1] + nRaw, nPad3, nPad2, nRaw])];
                   let found = null;
                   for (const lg of tryLangs) {
                     for (const lid of lids) {
@@ -2306,27 +2357,134 @@ MOBILE_BRIDGE_SHIM = """<script>
                   if (found && (nfNameOk(found.d.name) || !nfHay.length)) {
                     const cd = await nfDexCard(found.d, found.lg);
                     if (!cd.card_num || !/[A-Z]/i.test(cd.card_num)) cd.card_num = mP[1] + mP[2];
-                    nfPush(cd, 6);
+                    nfPush(cd, 8);
                     break;
                   }
                 }
+
+                // 2) Fallback Promo ciblé (ex: carte Promo Givrali dont le petit code en bas est illisible/holo) :
+                // filtre les stubs sur les sets promos uniquement et lance la comparaison visuelle d'artwork !
+                if (!nfFound && isPromoHint && args[0] && String(args[0]).startsWith('data:image/') && querySpec.idWords.length) {
+                  try {
+                    const vSearchFr = querySpec.idWords.slice(0, 2).join(' ');
+                    const vSearchEn = toEnPokemonQuery(querySpec.idWords.slice(0, 2));
+                    let promoStubs = [];
+                    let promoLg = tryLangs[0];
+                    for (const lgTry of tryLangs) {
+                      const qP = (lgTry === 'en' && vSearchEn) ? vSearchEn : vSearchFr;
+                      if (!qP || qP.length < 3) continue;
+                      const arrP = await nfGet(`https://api.tcgdex.net/v2/${lgTry}/cards?pagination:itemsPerPage=60&name=${encodeURIComponent('like:' + qP)}`);
+                      const filtered = (Array.isArray(arrP) ? arrP : []).filter(sv => {
+                        if (!sv || !sv.id || !sv.image) return false;
+                        const setPart = String(sv.id).split('-')[0].toLowerCase();
+                        return /^(svp|swshp|smp|xyp|bwp|hgssp|dpp|mep|cel25|mcd|fut20|wp)/.test(setPart) || /promo/i.test(sv.id);
+                      });
+                      if (filtered.length) { promoStubs = filtered; promoLg = lgTry; break; }
+                    }
+                    if (promoStubs.length === 1) {
+                      const d = await nfGet(`https://api.tcgdex.net/v2/${promoLg}/cards/${encodeURIComponent(promoStubs[0].id)}`);
+                      if (d && d.name && nfNameOk(d.name)) {
+                        const cd = await nfDexCard(d, promoLg);
+                        cd.visual_match = true;
+                        nfPush(cd, 6);
+                      }
+                    } else if (promoStubs.length >= 2) {
+                      const visPromo = await runVisualArtMatch(
+                        args[0],
+                        promoStubs.map(sb => ({ id: sb.id, sb, imgUrl: sb.image + '/low.webp' })),
+                        { x: 0.08, y: 0.10, w: 0.84, h: 0.42 },
+                        0.48,
+                        0.08
+                      );
+                      if (visPromo) {
+                        const d = await nfGet(`https://api.tcgdex.net/v2/${promoLg}/cards/${encodeURIComponent(visPromo.cand.sb.id)}`);
+                        if (d && d.name && nfNameOk(d.name)) {
+                          const cd = await nfDexCard(d, promoLg);
+                          cd.visual_match = true;
+                          cd.visual_score = Math.round(visPromo.c * 100) / 100;
+                          nfPush(cd, 6);
+                        }
+                      }
+                    }
+                  } catch (e) {}
+                }
+
+                // 3) Reconnaissance visuelle générale Pokémon (si numéro illisible, avec fallback EN alias)
+                const nfDistinctPrints = new Set(onlineEvaluated.map(x => String((x.card && x.card.card_num) || '')).filter(Boolean)).size;
+          if ((!nfFound || nfDistinctPrints >= 2) && args[0] && String(args[0]).startsWith('data:image/') && querySpec.idWords.length) {
+                  try {
+                    const vSearchFr = querySpec.idWords.slice(0, 2).join(' ');
+                    const vSearchEn = toEnPokemonQuery(querySpec.idWords.slice(0, 2));
+                    let stubsV = [];
+                    let lgV = tryLangs[0];
+                    for (const lgTry of tryLangs) {
+                      const qV = (lgTry === 'en' && vSearchEn) ? vSearchEn : vSearchFr;
+                      if (!qV || qV.length < 3) continue;
+                      const stubArr = await nfGet(`https://api.tcgdex.net/v2/${lgTry}/cards?pagination:itemsPerPage=48&name=${encodeURIComponent('like:' + qV)}`);
+                      const validV = (Array.isArray(stubArr) ? stubArr : []).filter(sv => sv && sv.id && sv.image);
+                      if (validV.length >= 2) { stubsV = validV; lgV = lgTry; break; }
+                    }
+                    window.__visDbg = { step: 'stubs', n: stubsV.length, lgV };
+                    if (stubsV.length >= 2) {
+                      const visHit = await runVisualArtMatch(
+                        args[0],
+                        stubsV.map(sb => ({ id: sb.id, sb, imgUrl: sb.image + '/low.webp' })),
+                        { x: 0.08, y: 0.10, w: 0.84, h: 0.42 },
+                        0.55,
+                        0.11
+                      );
+                      if (visHit) {
+                        const d = await nfGet(`https://api.tcgdex.net/v2/${lgV}/cards/${encodeURIComponent(visHit.cand.sb.id)}`);
+                        if (d && d.name && nfNameOk(d.name)) {
+                          const cd = await nfDexCard(d, lgV);
+                          cd.visual_match = true;
+                          cd.visual_score = Math.round(visHit.c * 100) / 100;
+                          window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'pushed', id: visHit.cand.sb.id });
+                          nfPush(cd, 5);
+                        }
+                      }
+                    }
+                  } catch (e) { window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'error', err: String(e).slice(0, 120) }); }
+                }
               }
 
-              // --- Magic : code d'extension + numéro collector imprimés en bas à gauche (LTR · FR / R 0246) ---
-              if ((!detectedUniverse || detectedUniverse === 'MTG') && Array.isArray(ocrMeta.mtgSetCodes) && ocrMeta.mtgSetCodes.length && Array.isArray(ocrMeta.mtgCollectorNums) && ocrMeta.mtgCollectorNums.length) {
+              // --- Magic (MTG) : code d'extension + numéro collector (footer blanc-sur-noir inversé) + secours visuel Scryfall ---
+              if (!nfFound && (!detectedUniverse || detectedUniverse === 'MTG')) {
                 const sfLang = ['fr', 'es', 'de', 'it', 'pt', 'ja'].includes(nfLang) ? nfLang : '';
                 let sfHit = null;
-                for (const sc of ocrMeta.mtgSetCodes.slice(0, 2)) {
-                  for (const cn of ocrMeta.mtgCollectorNums.slice(0, 2)) {
-                    const base = `https://api.scryfall.com/cards/${encodeURIComponent(String(sc).toLowerCase())}/${encodeURIComponent(cn)}`;
-                    // Version imprimée par défaut (anglais) sauf si le titre lu correspond à la version localisée
-                    const cDef = await nfGet(base);
-                    const cLoc = (sfLang && !(cDef && cDef.name && nfHay.some(hh => hh.includes(nfCompact(String(cDef.name).split(' // ')[0]))))) ? await nfGet(base + '/' + sfLang) : null;
-                    let c = (cLoc && cLoc.object !== 'error' && cLoc.printed_name && nfNameOk(cLoc.printed_name)) ? cLoc : cDef;
-                    if (!c || c.object === 'error') c = cLoc;
-                    if (c && c.object !== 'error' && c.name && (nfNameOk(c.printed_name || '') || nfNameOk(c.name) || nfNameOk(String(c.name).split(' // ')[0]))) { sfHit = c; break; }
+                if (Array.isArray(ocrMeta.mtgSetCodes) && ocrMeta.mtgSetCodes.length && Array.isArray(ocrMeta.mtgCollectorNums) && ocrMeta.mtgCollectorNums.length) {
+                  for (const sc of ocrMeta.mtgSetCodes.slice(0, 2)) {
+                    for (const cn of ocrMeta.mtgCollectorNums.slice(0, 3)) {
+                      const base = `https://api.scryfall.com/cards/${encodeURIComponent(String(sc).toLowerCase())}/${encodeURIComponent(cn)}`;
+                      const cDef = await nfGet(base);
+                      const cLoc = (sfLang && !(cDef && cDef.name && nfHay.some(hh => hh.includes(nfCompact(String(cDef.name).split(' // ')[0]))))) ? await nfGet(base + '/' + sfLang) : null;
+                      let c = (cLoc && cLoc.object !== 'error' && cLoc.printed_name && nfNameOk(cLoc.printed_name)) ? cLoc : cDef;
+                      if (!c || c.object === 'error') c = cLoc;
+                      if (c && c.object !== 'error' && c.name && (nfNameOk(c.printed_name || '') || nfNameOk(c.name) || nfNameOk(String(c.name).split(' // ')[0]))) { sfHit = c; break; }
+                    }
+                    if (sfHit) break;
                   }
-                  if (sfHit) break;
+                }
+                // Secours Magic : si le footer noir est illisible mais le nom est lu, arbitrer les éditions via l'artwork Scryfall
+                if (!sfHit && detectedUniverse === 'MTG' && args[0] && String(args[0]).startsWith('data:image/') && querySpec.idWords.length) {
+                  const qMtg = querySpec.idWords.slice(0, 3).join(' ');
+                  const sfList = await nfGet(`https://api.scryfall.com/cards/search?q=${encodeURIComponent(qMtg)}&include_multilingual=true&unique=prints`);
+                  const prints = ((sfList && sfList.data) || []).filter(c => c && (c.image_uris || (c.card_faces && c.card_faces[0] && c.card_faces[0].image_uris)));
+                  if (prints.length === 1) {
+                    sfHit = prints[0];
+                  } else if (prints.length >= 2) {
+                    const visMtg = await runVisualArtMatch(
+                      args[0],
+                      prints.slice(0, 24).map(c => {
+                        const im = c.image_uris || (c.card_faces && c.card_faces[0] && c.card_faces[0].image_uris) || {};
+                        return { id: c.id, cardObj: c, imgUrl: im.small || im.normal || '' };
+                      }).filter(x => x.imgUrl),
+                      { x: 0.08, y: 0.12, w: 0.84, h: 0.41 },
+                      0.52,
+                      0.09
+                    );
+                    if (visMtg) sfHit = visMtg.cand.cardObj;
+                  }
                 }
                 if (sfHit) {
                   const faces = sfHit.card_faces || [{}];
@@ -2339,7 +2497,72 @@ MOBILE_BRIDGE_SHIM = """<script>
                     finish: pr.eur_foil && !pr.eur ? 'foil' : 'standard', product_kind: 'card',
                     img: im.normal || im.large || '', image_url: im.normal || im.large || '', remote_id: sfHit.id || '', provider: 'scryfall',
                     price: eur > 0 ? eur : null, effective_price: eur > 0 ? eur : null, source: eur > 0 ? 'Scryfall / Cardmarket (EUR)' : ''
-                  }, 6);
+                  }, 7);
+                }
+              }
+
+              // --- Yu-Gi-Oh! : résolution déterministe par Passcode 8 chiffres (bas gauche) + code set sous-artwork ---
+              if (!nfFound && (!detectedUniverse || detectedUniverse === 'Yu-Gi-Oh!') && ygoPasscodes.length) {
+                const pc = ygoPasscodes[0];
+                const dYgo = (nfLang === 'fr' ? await nfGet(`https://db.ygoprodeck.com/api/v7/cardinfo.php?id=${encodeURIComponent(pc)}&language=fr`) : null)
+                  || await nfGet(`https://db.ygoprodeck.com/api/v7/cardinfo.php?id=${encodeURIComponent(pc)}`);
+                const yCard = dYgo && Array.isArray(dYgo.data) && dYgo.data[0] ? dYgo.data[0] : null;
+                if (yCard) {
+                  const sets = Array.isArray(yCard.card_sets) ? yCard.card_sets : [];
+                  const matchedSet = explicitCodes.length
+                    ? (sets.find(s => s.set_code && explicitCodes.includes(String(s.set_code).toUpperCase())) || sets[0] || {})
+                    : (sets[0] || {});
+                  const cp = (yCard.card_prices && yCard.card_prices[0]) || {};
+                  const eur = parseFloat(cp.cardmarket_price) || 0;
+                  const img = ((yCard.card_images && yCard.card_images[0]) || {}).image_url || '';
+                  nfPush({
+                    id: 'ygo:' + yCard.id + ':' + (matchedSet.set_code || ''),
+                    tcg: 'Yu-Gi-Oh!', full_name: yCard.name || '',
+                    set_name: matchedSet.set_name || 'Yu-Gi-Oh! TCG',
+                    card_num: matchedSet.set_code || pc,
+                    rarity: matchedSet.set_rarity || '',
+                    language: nfLang === 'fr' ? 'fr' : 'en',
+                    finish: 'foil', product_kind: 'card',
+                    img, image_url: img, remote_id: String(yCard.id || pc), provider: 'ygoprodeck',
+                    price: eur > 0 ? eur : null, effective_price: eur > 0 ? eur : null,
+                    source: eur > 0 ? 'YGOPRODeck / Cardmarket (EUR)' : ''
+                  }, 8);
+                }
+              }
+
+              // --- One Piece : code exclusif OPxx-xxx + départage visuel Standard vs Parallel / Alt Art / Manga ---
+              if (!nfFound && (!detectedUniverse || detectedUniverse === 'One Piece')) {
+                const opExact = explicitCodes.find(c => /^(OP|EB|ST|PRB)\\d{2}-\\d{3}$/.test(c));
+                if (opExact) {
+                  const opRows = await nfGet(`https://optcgapi.com/api/sets/card/${encodeURIComponent(opExact)}/`);
+                  const validOp = Array.isArray(opRows) ? opRows.filter(Boolean) : [];
+                  let chosenOp = validOp.length === 1 ? validOp[0] : null;
+                  if (!chosenOp && validOp.length >= 2 && args[0] && String(args[0]).startsWith('data:image/')) {
+                    const visOp = await runVisualArtMatch(
+                      args[0],
+                      validOp.map((r, i) => ({ id: `${r.card_set_id || opExact}_${i}`, row: r, imgUrl: r.card_image || '' })).filter(x => x.imgUrl),
+                      { x: 0.08, y: 0.08, w: 0.84, h: 0.62 },
+                      0.46,
+                      0.07
+                    );
+                    if (visOp) chosenOp = visOp.cand.row;
+                  }
+                  if (chosenOp) {
+                    const nm = String(chosenOp.card_name || '').replace(/\\s*\\([^)]*\\)\\s*$/, '').trim();
+                    const usdP = Number(chosenOp.market_price) || Number(chosenOp.inventory_price) || 0;
+                    const eurP = usdP > 0 ? Math.round(usdP * 0.92 * 100) / 100 : null;
+                    nfPush({
+                      id: 'op:' + (chosenOp.card_set_id || opExact),
+                      tcg: 'One Piece', full_name: nm || opExact,
+                      set_name: chosenOp.set_name || '',
+                      card_num: String(chosenOp.card_set_id || opExact).toUpperCase(),
+                      rarity: chosenOp.rarity || '',
+                      language: detLang || 'en', finish: 'standard', product_kind: 'card',
+                      img: chosenOp.card_image || '', image_url: chosenOp.card_image || '',
+                      remote_id: String(chosenOp.card_set_id || opExact).toUpperCase(), provider: 'optcgapi',
+                      price: eurP, effective_price: eurP, source: eurP ? 'OPTCG (converti EUR)' : ''
+                    }, 8);
+                  }
                 }
               }
             } catch (e) {}
