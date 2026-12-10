@@ -1859,6 +1859,8 @@ header{margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line
 .lgn-eye[aria-pressed="true"]{color:var(--accent)}
 .lgn-consent{display:flex;align-items:flex-start;gap:12px;font-size:13px;line-height:1.45;color:var(--muted);cursor:pointer;margin-top:-4px}
 .lgn-consent input{width:22px;height:22px;min-height:22px;margin:0;flex-shrink:0;accent-color:var(--accent)}
+.lgn-forgot-row{display:flex;justify-content:flex-end;margin-top:-14px}
+.lgn-forgot{min-height:36px;font-size:13px;font-weight:600;padding:0 4px}
 .lgn-error{margin:-6px 0 -4px;padding:10px 12px;border-radius:10px;font-size:13.5px;line-height:1.4;font-weight:600;color:var(--red);background:color-mix(in srgb,var(--red) 10%,transparent)}
 .lgn-submit{width:100%;min-height:54px !important;border-radius:12px !important;font-size:16px !important;font-weight:700 !important;letter-spacing:.01em;justify-content:center}
 .lgn-submit[disabled]{opacity:.6}
@@ -1886,6 +1888,40 @@ header{margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line
   .confirm-modal.lgn-screen{background:rgba(12,14,20,.75);align-items:center}
   .lgn-page{max-height:92vh;border-radius:24px;padding:18px 36px 28px;box-shadow:0 24px 64px rgba(0,0,0,.35)}
 }
+
+/* === V12.9 PAGE DE CONNEXION : EN-TETE ILLUSTRE + FEUILLE === */
+.lgn-page{padding:0}
+.lgn-hero{position:relative;overflow:hidden;flex-shrink:0;color:#fff;
+  padding:calc(env(safe-area-inset-top,0px) + 8px) 24px 58px;
+  background:linear-gradient(150deg,#0B3A5E 0%,#0369A1 48%,#4F46E5 118%)}
+.lgn-hero::after{content:"";position:absolute;right:-70px;top:-90px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.20),rgba(255,255,255,0) 68%);pointer-events:none}
+.lgn-hero .lgn-top{justify-content:flex-start;gap:6px;margin:0 -10px 34px;position:relative;z-index:2}
+.lgn-hero .lgn-back{color:#fff}
+.lgn-hero .lgn-back:active{background:rgba(255,255,255,.16)}
+.lgn-hero .lgn-brand{color:rgba(255,255,255,.86)}
+.lgn-hero-title{position:relative;z-index:2;margin:0 0 8px;max-width:58%;font-size:clamp(27px,7.4vw,32px);line-height:1.12;font-weight:800;letter-spacing:-.025em;color:#fff;text-align:left}
+.lgn-hero-sub{position:relative;z-index:2;margin:0;max-width:58%;font-size:14.5px;line-height:1.45;color:rgba(255,255,255,.84)}
+.lgn-fan{position:absolute;right:26px;bottom:34px;width:128px;height:136px;z-index:1}
+.lgn-fan-card{position:absolute;left:28px;bottom:6px;width:76px;height:106px;border-radius:10px;border:2px solid rgba(255,255,255,.62);transform-origin:50% 100%;box-shadow:0 10px 22px rgba(4,20,45,.30);display:flex;align-items:center;justify-content:center}
+.lgn-fan-card.c1{transform:rotate(-20deg);background:linear-gradient(160deg,rgba(255,255,255,.26),rgba(255,255,255,.07))}
+.lgn-fan-card.c2{transform:rotate(-3deg);background:linear-gradient(160deg,rgba(125,211,252,.50),rgba(129,140,248,.30))}
+.lgn-fan-card.c3{transform:rotate(15deg);background:linear-gradient(160deg,#FDE68A 0%,#F0ABFC 52%,#7DD3FC 100%);border-color:#fff}
+.lgn-fan-card svg{width:30px;height:30px;fill:#fff;stroke:none;filter:drop-shadow(0 1px 3px rgba(79,70,229,.55))}
+.lgn-sheet{position:relative;z-index:3;flex:1;display:flex;flex-direction:column;margin-top:-28px;border-radius:28px 28px 0 0;background:var(--bg);padding:26px 24px calc(env(safe-area-inset-bottom,0px) + 20px)}
+.lgn-divider{margin:24px 0 16px}
+.lgn-social{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.lgn-social-btn{height:56px;min-height:56px;border-radius:14px;border:1.5px solid color-mix(in srgb,var(--text) 14%,transparent);background:var(--panel);color:var(--text);display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.lgn-social-btn svg{width:24px;height:24px}
+.lgn-social-btn:active{background:var(--panel2);transform:scale(.97)}
+.lgn-info{margin:14px 0 0;padding:10px 12px;border-radius:10px;font-size:13.5px;line-height:1.4;color:var(--text);background:color-mix(in srgb,var(--accent) 11%,transparent)}
+.lgn-info[hidden]{display:none}
+.lgn-more{display:flex;justify-content:center;gap:10px;margin-top:18px}
+.lgn-more-btn{min-height:44px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:var(--muted);font:600 13px var(--sans);display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.lgn-more-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.lgn-more-btn:active{background:var(--panel2)}
+.lgn-foot-link{padding-top:14px}
+.lgn-account{padding-top:4px}
+@media (min-width:700px){ .lgn-page{padding:0;overflow-x:hidden} }
 
 /* === V12.7 AVATAR COMPTE DANS LE HEADER (acces direct connexion) === */
 .header-avatar-btn {
@@ -5641,13 +5677,22 @@ button.primary:active{
 
 <div id="tcgModernAuthModal" class="confirm-modal lgn-screen" hidden role="dialog" aria-modal="true" aria-labelledby="tcgModernAuthModalTitle">
   <div class="lgn-page">
-    <div class="lgn-top">
-      <button type="button" class="lgn-back" id="tcgModernAuthModalCloseBtn" aria-label="Fermer la page de connexion">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-      </button>
-      <span class="lgn-brand">TCG Quant</span>
-      <span class="lgn-top-spacer" aria-hidden="true"></span>
+    <div class="lgn-hero">
+      <div class="lgn-top">
+        <button type="button" class="lgn-back" id="tcgModernAuthModalCloseBtn" aria-label="Fermer la page de connexion">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <span class="lgn-brand">TCG Quant</span>
+      </div>
+      <div class="lgn-fan" aria-hidden="true">
+        <span class="lgn-fan-card c1"></span>
+        <span class="lgn-fan-card c2"></span>
+        <span class="lgn-fan-card c3"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/></svg></span>
+      </div>
+      <h2 id="tcgModernAuthModalTitle" class="lgn-hero-title">Ravi de vous revoir.</h2>
+      <p class="lgn-hero-sub" id="lgnSub">Connectez-vous pour retrouver votre classeur.</p>
     </div>
+    <div class="lgn-sheet">
 
     <div id="lgnAccountView" class="lgn-account" hidden>
       <div class="lgn-big-avatar" id="lgnBigAvatar" aria-hidden="true">C</div>
@@ -5663,9 +5708,6 @@ button.primary:active{
     </div>
 
     <div id="lgnFormView">
-      <h2 id="tcgModernAuthModalTitle" class="lgn-title">Connectez-vous à votre classeur.</h2>
-      <p class="lgn-sub" id="lgnSub">Heureux de vous revoir.</p>
-
       <div class="lgn-seg" role="tablist" aria-label="Connexion ou création de compte">
         <button type="button" role="tab" id="lgnTabLogin" class="is-active" aria-selected="true">Connexion</button>
         <button type="button" role="tab" id="lgnTabRegister" aria-selected="false">Créer un compte</button>
@@ -5687,6 +5729,7 @@ button.primary:active{
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
+        <div class="lgn-forgot-row" id="lgnForgotRow"><button type="button" class="lgn-link-btn lgn-forgot" id="lgnForgotBtn">Mot de passe oublié ?</button></div>
         <div class="lgn-field" id="lgnConfirmField" hidden>
           <label for="lgnConfirm">Confirmer le mot de passe</label>
           <input id="lgnConfirm" type="password" autocomplete="new-password" placeholder="Retapez votre mot de passe">
@@ -5706,12 +5749,28 @@ button.primary:active{
 
       <div class="lgn-divider"><span>ou continuer avec</span></div>
 
-      <div class="lgn-alt">
-        <button type="button" class="lgn-alt-btn" id="modalPasskeyBtn">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v3a6 6 0 0 1-1.2 3.6L10 19"/><path d="M8 11a4 4 0 0 1 8 0v2a10 10 0 0 1-1 4.4"/><path d="M5 15.5A12 12 0 0 0 5 11a7 7 0 0 1 11.5-5.4"/><path d="M19 10.5c.1 2.2 0 4.3-.5 6"/></svg>
+      <div class="lgn-social">
+        <button type="button" class="lgn-social-btn" data-lgn-social="Google" aria-label="Continuer avec Google">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+        </button>
+        <button type="button" class="lgn-social-btn" data-lgn-social="Apple" aria-label="Continuer avec Apple">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>
+        </button>
+        <button type="button" class="lgn-social-btn" data-lgn-social="Facebook" aria-label="Continuer avec Facebook">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M15.12 12.65l.36-2.35h-2.25V8.77c0-.64.31-1.27 1.33-1.27h1.03V5.5s-.93-.16-1.82-.16c-1.86 0-3.08 1.13-3.08 3.17v1.79H8.62v2.35h2.07v5.69c.42.07.85.1 1.29.1.44 0 .87-.03 1.29-.1v-5.69h1.85z"/></svg>
+        </button>
+        <button type="button" class="lgn-social-btn" data-lgn-social="Microsoft" aria-label="Continuer avec Microsoft (Outlook, Hotmail)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="9.5" height="9.5" fill="#F25022"/><rect x="12.5" y="2" width="9.5" height="9.5" fill="#7FBA00"/><rect x="2" y="12.5" width="9.5" height="9.5" fill="#00A4EF"/><rect x="12.5" y="12.5" width="9.5" height="9.5" fill="#FFB900"/></svg>
+        </button>
+      </div>
+      <p class="lgn-info" id="lgnInfo" role="status" hidden></p>
+
+      <div class="lgn-more">
+        <button type="button" class="lgn-more-btn" id="modalPasskeyBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v3a6 6 0 0 1-1.2 3.6L10 19"/><path d="M8 11a4 4 0 0 1 8 0v2a10 10 0 0 1-1 4.4"/><path d="M5 15.5A12 12 0 0 0 5 11a7 7 0 0 1 11.5-5.4"/></svg>
           <span>Biométrie</span>
         </button>
-        <button type="button" class="lgn-alt-btn" id="modalCollectorPassBtn">
+        <button type="button" class="lgn-more-btn" id="modalCollectorPassBtn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><path d="M14 14h3v3h-3zM20 14v.01M20 20v.01M17 20h.01M20 17h.01"/></svg>
           <span>Pass Collector</span>
         </button>
@@ -5720,6 +5779,7 @@ button.primary:active{
 
     <button type="button" class="lgn-link-btn lgn-foot-link" id="tcgModernAuthGoProfilesBtn">Gérer mes profils et la confidentialité</button>
     <span id="tcgModernAuthActiveText" hidden></span>
+    </div>
   </div>
 </div>
 
@@ -15942,6 +16002,29 @@ window.closeModernAuthModal = closeModernAuthModal;
     const ps = (data && data.profiles) || [];
     return ps.find(p => p.profile_id === data.active_profile_id) || ps[0] || null;
   };
+  // --- Firebase Auth (actif seulement si google-services.json est embarque) ---
+  const fbAuth = () => (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.FirebaseAuthentication) || null;
+  const fbErrMsg = err => {
+    const m = String((err && (err.code || err.message)) || err || '').toLowerCase();
+    if (m.includes('email-already')) return 'Un compte existe déjà pour cet e-mail. Passez en mode Connexion.';
+    if (m.includes('wrong-password') || m.includes('invalid-credential') || m.includes('incorrect')) return 'E-mail ou mot de passe incorrect.';
+    if (m.includes('user-not-found') || m.includes('no user')) return 'Aucun compte pour cet e-mail. Créez d’abord votre compte.';
+    if (m.includes('invalid-email') || m.includes('badly formatted')) return 'Cette adresse e-mail semble invalide.';
+    if (m.includes('weak-password')) return 'Mot de passe trop faible (6 caractères minimum pour la connexion en ligne).';
+    if (m.includes('network')) return 'Pas de connexion réseau. Réessayez une fois en ligne.';
+    if (m.includes('too-many-requests')) return 'Trop de tentatives. Patientez quelques minutes.';
+    return '';
+  };
+  // Apres une connexion Firebase reussie : lie le profil local a l identite verifiee.
+  async function fbLinkLocalProfile(uid, dispName, hint) {
+    const snap = await api('connect_profile_social', 'google', 'fb:' + String(uid || ''), dispName || 'Compte Google', true, '', true);
+    if (snap && snap.__error__) throw new Error(snap.__error__);
+    data = snap;
+    window.data = data;
+    if (typeof window.syncProfileBar === 'function') window.syncProfileBar(data);
+    renderAll();
+    syncTopAccountBadge();
+  }
   function showError(msg, fieldId) {
     const box = $('lgnError');
     form.querySelectorAll('.lgn-field.is-invalid').forEach(f => f.classList.remove('is-invalid'));
@@ -15961,11 +16044,13 @@ window.closeModernAuthModal = closeModernAuthModal;
     $('lgnNameField').hidden = !reg;
     $('lgnConfirmField').hidden = !reg;
     $('lgnConsentRow').hidden = !reg;
+    $('lgnForgotRow').hidden = reg;
     $('lgnSecret').setAttribute('autocomplete', reg ? 'new-password' : 'current-password');
-    $('tcgModernAuthModalTitle').textContent = reg ? 'Créez votre compte collectionneur.' : 'Connectez-vous à votre classeur.';
-    $('lgnSub').textContent = reg ? 'Vos cartes déjà scannées sont conservées.' : 'Heureux de vous revoir.';
+    $('tcgModernAuthModalTitle').textContent = reg ? 'Créez votre compte.' : 'Ravi de vous revoir.';
+    $('lgnSub').textContent = reg ? 'Vos cartes déjà scannées sont conservées.' : 'Connectez-vous pour retrouver votre classeur.';
     $('lgnSubmit').textContent = reg ? 'Créer mon compte' : 'Se connecter';
     showError('');
+    $('lgnInfo').hidden = true;
   }
   function render(forceForm) {
     const p = activeProfile();
@@ -15974,6 +16059,8 @@ window.closeModernAuthModal = closeModernAuthModal;
     $('lgnAccountView').hidden = !logged;
     $('lgnFormView').hidden = logged;
     if (logged) {
+      $('tcgModernAuthModalTitle').textContent = 'Votre compte.';
+      $('lgnSub').textContent = 'Connecté sur cet appareil.';
       const nm = String(p.name || 'Collection').trim();
       $('lgnBigAvatar').textContent = nm.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || 'C';
       $('lgnAccountName').textContent = nm;
@@ -15985,6 +16072,35 @@ window.closeModernAuthModal = closeModernAuthModal;
     }
   }
   window.__lgnRender = render;
+  document.querySelectorAll('[data-lgn-social]').forEach(btn => {
+    btn.onclick = async () => {
+      const box = $('lgnInfo');
+      const prov = btn.dataset.lgnSocial;
+      if (prov === 'Google' && fbAuth()) {
+        box.hidden = true;
+        btn.disabled = true;
+        try {
+          const res = await Capacitor.Plugins.FirebaseAuthentication.signInWithGoogle();
+          const u = (res && res.user) || {};
+          await fbLinkLocalProfile(u.uid, u.displayName || u.email || 'Compte Google', u.email || '');
+          closeModernAuthModal();
+          toast('Connecté avec Google : ' + (u.displayName || u.email || 'compte lié'));
+        } catch (err) {
+          const cancelled = String((err && err.message) || '').toLowerCase().includes('cancel');
+          if (!cancelled) {
+            box.textContent = fbErrMsg(err) || 'Connexion Google impossible pour le moment. Vous pouvez utiliser un identifiant et un mot de passe.';
+            box.hidden = false;
+          }
+        } finally {
+          btn.disabled = false;
+        }
+        return;
+      }
+      box.textContent = 'La connexion ' + prov + ' n’est pas encore activée. En attendant, utilisez un identifiant et un mot de passe.';
+      box.hidden = false;
+      box.scrollIntoView({ block: 'nearest' });
+    };
+  });
   $('lgnTabLogin').onclick = () => setMode('login');
   $('lgnTabRegister').onclick = () => setMode('register');
   $('lgnSwitchAccountBtn').onclick = () => { mode = 'login'; render(true); $('lgnIdent').focus(); };
@@ -15995,6 +16111,20 @@ window.closeModernAuthModal = closeModernAuthModal;
     $('lgnConfirm').type = show ? 'text' : 'password';
     $('lgnEyeBtn').setAttribute('aria-pressed', String(show));
     $('lgnEyeBtn').setAttribute('aria-label', show ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
+  };
+  $('lgnForgotRow').hidden = true;
+  $('lgnForgotBtn').onclick = async () => {
+    const ident = $('lgnIdent').value.trim();
+    if (!ident.includes('@')) return showError('Saisissez votre e-mail dans le champ identifiant, puis touchez « Mot de passe oublié ».', 'lgnIdent');
+    if (!fbAuth()) return showError('La réinitialisation en ligne n’est pas encore activée sur cette installation.');
+    try {
+      await Capacitor.Plugins.FirebaseAuthentication.sendPasswordResetEmail({ email: ident });
+      const box = $('lgnInfo');
+      box.textContent = 'E-mail de réinitialisation envoyé à ' + ident + '. Vérifiez votre boîte de réception.';
+      box.hidden = false;
+    } catch (err) {
+      showError(fbErrMsg(err) || 'Envoi impossible pour le moment. Réessayez plus tard.');
+    }
   };
   form.onsubmit = async ev => {
     ev.preventDefault();
@@ -16011,6 +16141,30 @@ window.closeModernAuthModal = closeModernAuthModal;
     btn.disabled = true;
     btn.textContent = reg ? 'Création…' : 'Connexion…';
     try {
+      if (fbAuth() && ident.includes('@')) {
+        try {
+          const FA = Capacitor.Plugins.FirebaseAuthentication;
+          const res = reg
+            ? await FA.createUserWithEmailAndPassword({ email: ident, password: secret })
+            : await FA.signInWithEmailAndPassword({ email: ident, password: secret });
+          const u = (res && res.user) || {};
+          await fbLinkLocalProfile(u.uid, (reg && $('lgnName').value.trim()) || u.displayName || ident, ident);
+          ['lgnIdent', 'lgnSecret', 'lgnConfirm', 'lgnName'].forEach(id => { $(id).value = ''; });
+          $('lgnConsent').checked = false;
+          closeModernAuthModal();
+          toast(reg ? 'Compte en ligne créé. Vous êtes connecté.' : 'Vous êtes connecté.');
+          return;
+        } catch (fbErr) {
+          const fm = fbErrMsg(fbErr);
+          const raw = String((fbErr && (fbErr.code || fbErr.message)) || fbErr || '').toLowerCase();
+          // En connexion, un compte local legacy avec identifiant e-mail doit pouvoir rentrer :
+          // si Firebase ne connait pas cet utilisateur (ou mot de passe refuse), on tente le local.
+          const legacyRecoverable = mode === 'login' &&
+            (raw.includes('user-not-found') || raw.includes('wrong-password') || raw.includes('invalid-credential') || raw.includes('no user'));
+          if (fm && !legacyRecoverable) { showError(fm); return; }
+          // Sinon (plugin non initialise, compte legacy) : repli sur le compte local.
+        }
+      }
       const snap = await api('connect_profile_direct', ident, secret, reg ? $('lgnName').value.trim() : '', '◆', true, reg, reg, mode);
       if (snap && snap.__error__) { showError(snap.__error__); return; }
       data = snap;
