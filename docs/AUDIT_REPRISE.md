@@ -179,7 +179,22 @@ Chaque tâche est autonome. Faire une tâche, lancer les vérifications de la se
 
 Critère de réussite : au moins 8 cartes sur 10 en `online_verified` ou `mobile_verified`, aucune fausse identité.
 
-### B. Reconnaissance visuelle de secours — la vraie réponse aux cartes sans numéro lisible
+### B. Reconnaissance visuelle de secours — IMPLEMENTEE le 2026-12-10 (partielle)
+
+Ce qui est en place (chercher `Reconnaissance visuelle de secours` dans le shim) : quand le numero est illisible,
+compare la signature 32 x 32 en niveaux de gris de la zone illustration (8 %-92 % largeur, 10 %-52 % hauteur,
+proportions fixes — ne PAS utiliser l'emprise OCR du texte, elle est instable) aux images `low.webp` des cartes du
+meme nom (TCGdex, 48 max). Accepte si correlation >= 0,55 et marge >= 0,12 sur le second. Resultats mesures sur le
+banc `--no-number` (numero masque) : 7/16 dont Noctali VMAX alt art, aucun faux positif. Echecs restants : nom OCR
+trop deforme (`DracaufeuX`, `PikachuK` — la recherche TCGdex ne retourne rien) ou plus de 48 impressions du meme nom
+(Pikachu). Pistes : tolerant matching du nom pour la requete visuelle, pagination TCGdex page 2, comparaison couleur.
+Instrumentation : `window.__visDbg` dans la page.
+
+Correctif honnetete fait en meme temps : le connecteur Yu-Gi-Oh ne presente plus la premiere impression comme
+exacte sans code lu (faux positif `Gaming Gamer GG` elimine).
+
+### B2. Specification d origine (partiellement obsolete)
+ — la vraie réponse aux cartes sans numéro lisible
 
 Problème : sur les cartes à illustration pleine (Noctali VMAX alt art) ou les photos floues, le numéro est illisible.
 Le nom est lu, mais il existe 20 à 150 cartes de ce nom. Les applications concurrentes comparent l'image.

@@ -2613,6 +2613,7 @@
               }
             }
           }
+          out.cardBox = { x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 };
           const bw = Math.max(0.05, box.x1 - box.x0), bh = Math.max(0.05, box.y1 - box.y0);
           const zonePass = async (c0, c1, zone, enhance, mult) => {
             // c0/c1 : fractions de la hauteur de CARTE (peuvent déborder légèrement : marge de sécurité)
@@ -2665,6 +2666,7 @@
       }
       if (ocrRawLines.length) {
         const parsed = parseStructuredCardOcr(ocrRawLines, ocrRawBlocks);
+        if (out.cardBox) parsed.cardBox = out.cardBox;
         out.structuredOcr = parsed;
         out.clientOcrText = parsed.cleanQuery || parsed.titleCandidates.slice(0, 2).join(' ');
         const fullAll = ocrRawLines.join(' ');

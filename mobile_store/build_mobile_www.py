@@ -1820,8 +1820,8 @@ MOBILE_BRIDGE_SHIM = """<script>
                     rows.slice(0, 6).forEach(c => {
                       const sets = c.card_sets || [{}];
                       const matchedSet = explicitCodes.length
-                        ? (sets.find(s => s.set_code && explicitCodes.includes(String(s.set_code).toUpperCase())) || sets[0] || {})
-                        : (sets[0] || {});
+                        ? (sets.find(s => s.set_code && explicitCodes.includes(String(s.set_code).toUpperCase())) || {})
+                        : {};
                       const img = ((c.card_images || [])[0] || {}).image_url || '';
                       const cp = (c.card_prices || [])[0] || {};
                       const cpEur = parseFloat(cp.cardmarket_price) || 0;
@@ -1831,7 +1831,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                         tcg: 'Yu-Gi-Oh!',
                         full_name: c.name || '',
                         set_name: matchedSet.set_name || 'Yu-Gi-Oh! TCG',
-                        card_num: matchedSet.set_code || String(c.id || ''),
+                        card_num: matchedSet.set_code || '',
                         rarity: matchedSet.set_rarity || '',
                         language: u.includes('language=fr') ? 'fr' : 'en',
                         finish: 'foil',
@@ -2227,6 +2227,64 @@ MOBILE_BRIDGE_SHIM = """<script>
                     if (ok2.length === 1) nfPush(await nfDexCard(ok2[0], lg), 2);
                     if (ok2.length) break;
                   }
+                }
+
+                // Reconnaissance visuelle de secours : quand le numéro est illisible (illustration pleine,
+                // photo floue), compare la signature de l'illustration photographiée aux images officielles
+                // des cartes du même nom. N'accepte qu'un vainqueur net (marge de corrélation).
+                if (!nfFound && args[0] && String(args[0]).startsWith('data:image/') && querySpec.idWords.length) {
+                  try {
+                    const vSearch = querySpec.idWords.slice(0, 2).join(' ');
+                    window.__visDbg = { step: 'enter', vSearch, nfFound: false };
+                    const lgV = tryLangs[0];
+                    const stubArr = await nfGet(`https://api.tcgdex.net/v2/${lgV}/cards?pagination:itemsPerPage=48&name=${encodeURIComponent('like:' + vSearch)}`);
+                    const stubsV = (Array.isArray(stubArr) ? stubArr : []).filter(sv => sv && sv.id && sv.image);
+                    window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'stubs', n: stubsV.length });
+                    if (vSearch.length >= 3 && stubsV.length >= 2) {
+                      const loadIm = src => new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = src; });
+                      const sigOf = (im, zx, zy, zw, zh) => {
+                        const cv = document.createElement('canvas'); cv.width = 32; cv.height = 32;
+                        const c2 = cv.getContext('2d', { willReadFrequently: true });
+                        c2.drawImage(im, Math.round(zx), Math.round(zy), Math.max(4, Math.round(zw)), Math.max(4, Math.round(zh)), 0, 0, 32, 32);
+                        const px = c2.getImageData(0, 0, 32, 32).data;
+                        const v = new Float32Array(1024); let mm = 0;
+                        for (let i = 0; i < 1024; i++) { const g = 0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]; v[i] = g; mm += g; }
+                        mm /= 1024; let sd = 0;
+                        for (let i = 0; i < 1024; i++) { v[i] -= mm; sd += v[i] * v[i]; }
+                        sd = Math.sqrt(sd / 1024) || 1;
+                        for (let i = 0; i < 1024; i++) v[i] /= sd;
+                        cv.width = 0; cv.height = 0;
+                        return v;
+                      };
+                      const photo = await loadIm(args[0]);
+                      // Carte entiere des deux cotes : les zones calculees depuis l emprise OCR du texte sont
+                      // trop instables (le bas illisible decale tout). Le reticule de capture incite deja
+                      // l utilisateur a remplir le cadre avec la carte.
+                      const pw = photo.naturalWidth || photo.width, ph = photo.naturalHeight || photo.height;
+                      const photoSig = sigOf(photo, 0.08 * pw, 0.10 * ph, 0.84 * pw, 0.42 * ph);
+                      const corr = (a, b) => { let sc = 0; for (let i = 0; i < 1024; i++) sc += a[i] * b[i]; return sc / 1024; };
+                      const scored = [];
+                      await Promise.all(stubsV.map(async sb => {
+                        try {
+                          const im = await loadIm(sb.image + '/low.webp');
+                          const rw = im.naturalWidth || im.width, rh = im.naturalHeight || im.height;
+                          scored.push({ sb, c: corr(photoSig, sigOf(im, 0.08 * rw, 0.10 * rh, 0.84 * rw, 0.42 * rh)) });
+                        } catch (e) {}
+                      }));
+                      scored.sort((a, b) => b.c - a.c);
+                      window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'scored', top: scored.slice(0, 3).map(x => ({ id: x.sb.id, c: Math.round(x.c * 1000) / 1000 })) });
+                      if (scored.length >= 2 && scored[0].c >= 0.55 && (scored[0].c - scored[1].c) >= 0.12) {
+                        const d = await nfGet(`https://api.tcgdex.net/v2/${lgV}/cards/${encodeURIComponent(scored[0].sb.id)}`);
+                        if (d && d.name && nfNameOk(d.name)) {
+                          const cd = await nfDexCard(d, lgV);
+                          cd.visual_match = true;
+                          cd.visual_score = Math.round(scored[0].c * 100) / 100;
+                          window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'pushed', id: scored[0].sb.id });
+                          nfPush(cd, 5);
+                        }
+                      }
+                    }
+                  } catch (e) { window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'error', err: String(e).slice(0, 120) }); }
                 }
 
                 // Promos Black Star : le code imprimé (XY124, SWSH123, SVP 044) EST l'identifiant
