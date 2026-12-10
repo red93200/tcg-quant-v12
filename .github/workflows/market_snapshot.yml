@@ -1,12 +1,7 @@
-name: Snapshot quotidien des prix mesurés
-
-# Chaque nuit à 04:15 UTC : interroge les sources permissives (TCGdex, Scryfall,
-# YGOPRODeck) et publie measured_snapshot.json sur la branche gh-pages.
-# Manuel : onglet Actions > "Snapshot quotidien des prix mesurés" > Run workflow.
-
+name: market-snapshot
 on:
   schedule:
-    - cron: '15 4 * * *'
+    - cron: "17 4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -17,22 +12,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-
-      - name: Prépare le catalogue d'entrée (fallback si www non régénéré)
-        run: |
-          if [ ! -f mobile_store/www/catalog_snapshot_store.json ]; then
-            echo "Le catalogue mobile_store/www n'est pas dans le repo — régénère-le localement avec build_mobile_www.py puis committe-le, ou vérifie le .gitignore."
-            exit 1
-          fi
-
-      - name: Construit le snapshot mesuré
+          python-version: "3.12"
+      - name: build snapshot
         run: python -B tools/build_market_snapshot.py
-
-      - name: Publie sur gh-pages
+      - name: publish gh-pages
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -45,9 +30,6 @@ jobs:
           fi
           mkdir -p snapshot
           cp market_snapshot/measured_snapshot.json snapshot/measured_snapshot.json
-          echo '{"ok":true,"hint":"measured prices snapshot, updated nightly"}' > snapshot/index.json
           git add snapshot/
-          git commit -m "snapshot mesuré $(date -u +%Y-%m-%d)" || echo "rien de nouveau"
+          git commit -m "snapshot $(date -u +%Y-%m-%d)" || echo "nothing new"
           git push origin gh-pages
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
