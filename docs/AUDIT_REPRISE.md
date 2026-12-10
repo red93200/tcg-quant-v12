@@ -351,3 +351,26 @@ Travail a faire ENSEMBLE avec le chantier mise au point (meme pipeline de captur
    mieux vaut 20cm + recadrage que trop pres + flou).
 4. Cas promos : verifier la numerotation serie PROMO vs schema attendu (Givrali promo).
 Test de validation : meme carte holographique en interieur, avant/apres — taux d identification.
+
+## 5quinquies. CHANTIER — series temporelles de prix (design valide avec l utilisateur, 2026-12-10)
+
+Constat : le pipeline nocturne actuel ECRASE le snapshot chaque nuit — pas d historique,
+donc pas de vraies tendances (l app affiche encore des scenarios indicatifs, dernier gros placeholder).
+
+Design valide :
+1. APPEND-ONLY : chaque nuit ajoute un point par impression suivie dans des series compactes
+   sur gh-pages — jamais de reecriture du passe. Git sert d historique de secours par construction.
+2. RE-MESURE quotidienne des prix suivis : un prix est une mesure qui vieillit, pas une donnee
+   acquise — le rafraichissement complet des 255+ impressions EST la serie, pas du gaspillage.
+   (Contrainte reelle = debit des sources, pas le calcul — gratuit sur GitHub Actions.)
+3. EXPANSION INCREMENTALE de la couverture : chaque nuit, lot d environ 50 impressions jamais
+   couvertes mesurees en plus, EN PRIORITE celles presentes dans les collections utilisateurs.
+   Croissance organique en quelques semaines.
+4. RATTRAPAGE : les echecs de la veille (source en panne, timeout) passent en tete de file.
+5. CONSOLIDATION HEBDOMADAIRE : moyennes mobiles 7/30/90 jours, lissage, detection des points
+   aberrants (une source qui deraille ne doit pas corrompre la serie).
+
+Ordre des chantiers valide : scanner (cadre + mise au point, section 5quater) -> synchro Firestore
+(section 5ter) -> series de prix (celle-ci) -> monetisation seulement ensuite (Play Console 25 USD,
+abonnement 1 EUR/mois, testeur de licence — utilisateur veut d abord valider les fonctionnalites).
+Synergie : Firestore stockera les valorisations de collection, qui exigent ces series.
