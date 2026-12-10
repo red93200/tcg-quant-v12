@@ -18,18 +18,9 @@ jobs:
       - name: build snapshot
         run: python -B tools/build_market_snapshot.py
       - name: publish gh-pages
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin gh-pages || true
-          if git rev-parse --verify origin/gh-pages >/dev/null 2>&1; then
-            git checkout gh-pages
-          else
-            git checkout --orphan gh-pages
-            git rm -rf . 2>/dev/null || true
-          fi
-          mkdir -p snapshot
-          cp market_snapshot/measured_snapshot.json snapshot/measured_snapshot.json
-          git add snapshot/
-          git commit -m "snapshot $(date -u +%Y-%m-%d)" || echo "nothing new"
-          git push origin gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./market_snapshot
+          publish_branch: gh-pages
+          destination_dir: snapshot
