@@ -12,7 +12,20 @@
           "package_name": "app.tcgquant.classeur"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "133958158651-2rlgb5hhooqpjh4s0i4hv2qnm44g4jmh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.tcgquant.classeur",
+            "certificate_hash": "ea470c5a65a5e0398b8894528270c9d8c625a953"
+          }
+        },
+        {
+          "client_id": "133958158651-geqmchi4p533lp1gqkhlcm8adb8kn1lf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCl-AOtYmaQ0zvsvCyhENmPMMsxpzhXDQA"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "133958158651-geqmchi4p533lp1gqkhlcm8adb8kn1lf.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

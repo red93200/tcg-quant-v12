@@ -16,6 +16,12 @@
       "iosDatabaseLocation": "Library/CapacitorDatabase",
       "iosIsEncryption": true,
       "androidIsEncryption": true
+    },
+    "FirebaseAuthentication": {
+      "skipNativeAuth": false,
+      "providers": [
+        "google.com"
+      ]
     }
   }
 }
