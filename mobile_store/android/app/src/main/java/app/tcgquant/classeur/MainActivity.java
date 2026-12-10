@@ -207,9 +207,20 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void recognizeTextBase64Async(String dataUrl, String callbackId) {
+            recognizeTextRoiAsync(dataUrl, callbackId, "full");
+        }
+
+        @JavascriptInterface
+        public void recognizeTextRoiAsync(String dataUrl, String callbackId, String mode) {
             final String safeId = (callbackId == null) ? "" : callbackId.replaceAll("[^A-Za-z0-9_]", "");
+            final String safeMode = (mode == null || mode.isEmpty()) ? "full" : mode;
             ocrExecutor.execute(() -> {
-                final String result = runOcrPipeline(dataUrl);
+                final String result;
+                if ("full".equals(safeMode)) {
+                    result = runOcrPipeline(dataUrl);
+                } else {
+                    result = runSinglePassRoiOcr(dataUrl, "roi_invert".equals(safeMode), "roi_jp".equals(safeMode));
+                }
                 runOnUiThread(() -> {
                     WebView wv = (getBridge() != null) ? getBridge().getWebView() : null;
                     if (wv != null) {
@@ -217,6 +228,104 @@ public class MainActivity extends BridgeActivity {
                     }
                 });
             });
+        }
+
+        private Bitmap invertBitmapForDarkFooter(Bitmap src) {
+            Bitmap outBmp = Bitmap.createBitmap(src.getWidth(), src.getHeight(), Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(outBmp);
+            Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+            ColorMatrix cm = new ColorMatrix();
+            cm.setSaturation(0f);
+            ColorMatrix inv = new ColorMatrix(new float[]{
+                -1.15f, 0, 0, 0, 265f,
+                0, -1.15f, 0, 0, 265f,
+                0, 0, -1.15f, 0, 265f,
+                0, 0, 0, 1f, 0
+            });
+            cm.postConcat(inv);
+            paint.setColorFilter(new ColorMatrixColorFilter(cm));
+            cv.drawBitmap(src, 0, 0, paint);
+            return outBmp;
+        }
+
+        private String runSinglePassRoiOcr(String dataUrl, boolean invert, boolean useJapanese) {
+            JSONObject out = new JSONObject();
+            Bitmap raw = null;
+            Bitmap proc = null;
+            try {
+                if (dataUrl == null || dataUrl.isEmpty()) {
+                    out.put("ok", false);
+                    out.put("text", "");
+                    out.put("lines", new JSONArray());
+                    out.put("blocks", new JSONArray());
+                    return out.toString();
+                }
+                int comma = dataUrl.indexOf(',');
+                String b64 = (comma >= 0) ? dataUrl.substring(comma + 1) : dataUrl;
+                byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                if (raw == null) {
+                    out.put("ok", false);
+                    out.put("text", "");
+                    out.put("lines", new JSONArray());
+                    out.put("blocks", new JSONArray());
+                    return out.toString();
+                }
+                proc = invert ? invertBitmapForDarkFooter(raw) : raw;
+                final int imgW = Math.max(1, proc.getWidth());
+                final int imgH = Math.max(1, proc.getHeight());
+                TextRecognizer rec = useJapanese
+                    ? TextRecognition.getClient(new JapaneseTextRecognizerOptions.Builder().build())
+                    : TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+                Text txtRes = Tasks.await(rec.process(InputImage.fromBitmap(proc, 0)), 2500, TimeUnit.MILLISECONDS);
+                List<Text.TextBlock> sortedBlocks = new ArrayList<>(txtRes.getTextBlocks());
+                Collections.sort(sortedBlocks, (a, b) -> {
+                    int ay = (a.getBoundingBox() != null) ? a.getBoundingBox().top : 0;
+                    int by = (b.getBoundingBox() != null) ? b.getBoundingBox().top : 0;
+                    return Integer.compare(ay, by);
+                });
+                JSONArray linesArr = new JSONArray();
+                JSONArray blocksArr = new JSONArray();
+                StringBuilder sb = new StringBuilder();
+                Set<String> seen = new HashSet<>();
+                for (Text.TextBlock blk : sortedBlocks) {
+                    for (Text.Line ln : blk.getLines()) {
+                        String txt = ln.getText() != null ? ln.getText().trim() : "";
+                        if (txt.isEmpty()) continue;
+                        if (!seen.add(txt.toLowerCase())) continue;
+                        linesArr.put(txt);
+                        if (sb.length() > 0) sb.append('\n');
+                        sb.append(txt);
+                        Rect bb = ln.getBoundingBox() != null ? ln.getBoundingBox() : blk.getBoundingBox();
+                        double yRel = (bb != null) ? Math.max(0.0, Math.min(1.0, ((bb.top + bb.bottom) * 0.5) / imgH)) : 0.5;
+                        double xRel = (bb != null) ? Math.max(0.0, Math.min(1.0, (double) bb.left / imgW)) : 0.0;
+                        double hRel = (bb != null) ? Math.max(0.0, Math.min(1.0, (double) (bb.bottom - bb.top) / imgH)) : 0.2;
+                        double wRel = (bb != null) ? Math.max(0.0, Math.min(1.0, (double) (bb.right - bb.left) / imgW)) : 0.0;
+                        JSONObject item = new JSONObject();
+                        item.put("text", txt);
+                        item.put("yRel", Math.round(yRel * 1000.0) / 1000.0);
+                        item.put("xRel", Math.round(xRel * 1000.0) / 1000.0);
+                        item.put("hRel", Math.round(hRel * 1000.0) / 1000.0);
+                        item.put("wRel", Math.round(wRel * 1000.0) / 1000.0);
+                        blocksArr.put(item);
+                    }
+                }
+                out.put("ok", true);
+                out.put("text", sb.toString());
+                out.put("lines", linesArr);
+                out.put("blocks", blocksArr);
+            } catch (Exception e) {
+                try {
+                    out.put("ok", false);
+                    out.put("text", "");
+                    out.put("lines", new JSONArray());
+                    out.put("blocks", new JSONArray());
+                } catch (Exception ignored) {}
+            } finally {
+                if (proc != null && proc != raw && !proc.isRecycled()) proc.recycle();
+                if (raw != null && !raw.isRecycled()) raw.recycle();
+            }
+            return out.toString();
         }
 
         private String runOcrPipeline(String dataUrl) {
@@ -303,7 +412,7 @@ public class MainActivity extends BridgeActivity {
                     try {
                         int topY = Math.round(imgH * 0.74f);
                         float botScale = (imgW < 900) ? 2.2f : 1.7f;
-                        botRoi = buildContrastRoi(bmp, 0, topY, imgW, imgH - topY, botScale, 1.48f, true);
+                        botRoi = buildContrastRoi(bmp, 0, topY, imgW, imgH - topY, botScale, 1.32f, true);
                         Text botText = Tasks.await(latinRec.process(InputImage.fromBitmap(botRoi, 0)), 2500, TimeUnit.MILLISECONDS);
                         for (Text.TextBlock blk : botText.getTextBlocks()) {
                             for (Text.Line ln : blk.getLines()) {
@@ -334,7 +443,7 @@ public class MainActivity extends BridgeActivity {
                     try {
                         int hTop = Math.round(imgH * 0.24f);
                         float topScale = (imgW < 900) ? 1.8f : 1.35f;
-                        topRoi = buildContrastRoi(bmp, 0, 0, imgW, hTop, topScale, 1.58f, true);
+                        topRoi = buildContrastRoi(bmp, 0, 0, imgW, hTop, topScale, 1.28f, true);
                         Text topText = Tasks.await(latinRec.process(InputImage.fromBitmap(topRoi, 0)), 2200, TimeUnit.MILLISECONDS);
                         for (Text.TextBlock blk : topText.getTextBlocks()) {
                             for (Text.Line ln : blk.getLines()) {
