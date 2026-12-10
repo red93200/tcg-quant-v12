@@ -264,3 +264,52 @@ Vérifier d'abord que `assets.tcgdex.net` autorise la lecture inter-origine : si
 4. Ne pas pousser sur GitHub sans demande explicite du propriétaire.
 5. Après toute modification de `MainActivity.java`, il faut recompiler l'APK : la reconstruction du bundle ne suffit pas.
 6. Relancer `tools/build_set_index.py` à chaque nouvelle extension Pokémon, puis reconstruire.
+
+## 5ter. Firebase Authentication (commit 624d44f, 2026-12-10 — EN ATTENTE DU FICHIER google-services.json)
+
+### Etat exact
+- Plugin `@capacitor-firebase/authentication@6.3.1` installe dans `mobile_store/`, cable dans Gradle
+  (`capacitor.settings.gradle` + `capacitor.build.gradle` regeneres par `npx.cmd cap sync android`).
+- `android/app/build.gradle` applique le plugin google-services SEULEMENT si `android/app/google-services.json`
+  existe (bloc try/catch deja present) : les builds passent avec ou sans le fichier.
+- Integration JS dans `tcg_ui.html` (IIFE `initLoginScreen`, vers les lignes 16000-16160) :
+  - `fbAuth()` retourne `Capacitor.Plugins.FirebaseAuthentication` ou null.
+  - Bouton Google (`[data-lgn-social="Google"]`) : vrai `signInWithGoogle()` si le plugin charge ;
+    sinon message honnete "pas encore activee".
+  - Formulaire e-mail : si l'identifiant contient '@' et que le plugin est la, `createUserWithEmailAndPassword`
+    (creation) ou `signInWithEmailAndPassword` (connexion) ; REPLI LOCAL automatique si erreur de config
+    (plugin non initialise) ou si compte legacy (user-not-found/wrong-password en mode login).
+  - `fbLinkLocalProfile(uid, nom)` lie l'identite verifiee au profil local via `connect_profile_social`
+    avec handle `'fb:'+uid` — la collection reste 100% locale, seule l'identite est en ligne.
+  - Bouton "Mot de passe oublie" (`#lgnForgotBtn`, visible seulement en mode connexion) :
+    `sendPasswordResetEmail` — suppose que le projet Firebase est configure.
+- VERIFIE sur emulateur SANS le json : plugin absent du bridge (sa classe ne se charge pas sans
+  FirebaseApp initialise — normal), replis corrects, compte local cree, zero erreur JS.
+  Test : `tools/scan_bench/test_firebase_login.py`.
+
+### Ce qui manque pour activer (actions utilisateur, console.firebase.google.com)
+1. Projet Firebase cree, application Android `app.tcgquant.classeur` avec SHA-1 debug
+   `EA:47:0C:5A:65:A5:E0:39:8B:88:94:52:82:70:C9:D8:C6:25:A9:53` (debug.keystore de la machine).
+   ATTENTION : pour la version Play Store il faudra AUSSI le SHA-1 de la cle de publication.
+2. `google-services.json` telecharge -> a copier dans `mobile_store/android/app/`.
+3. Authentication -> Sign-in method : activer "E-mail/Mot de passe" ET "Google".
+
+### Apres depot du json — procedure de verification
+1. Rebuild + install (`tools/scan_bench/rebuild_install.ps1`), relancer l'app (force-stop d'abord).
+2. `test_firebase_login.py` attendus : plugin present=true ; creation e-mail -> compte Firebase reel
+   (provider devient 'google' via fbLinkLocalProfile) ; clic Google -> picker de compte (necessite un
+   compte Google sur l'emulateur : Parametres > Comptes, sinon erreur propre).
+3. Verifier dans logcat : plus de "FirebaseApp initialization unsuccessful".
+
+### NON FAIT — chantiers suivants (dans l'ordre du plan d'abonnement)
+- SYNCHRONISATION DE LA COLLECTION (Firestore) : la vraie valeur du compte en ligne
+  ("retrouver sa collection sur un autre appareil"). Design suggere : collection `users/{uid}/cards`,
+  push local -> Firestore a chaque modification, merge a l'installation. Regles de securite Firestore
+  a ecrire (owner-only). Pas commence.
+- Session restore : au demarrage, si `getCurrentUser()` retourne un utilisateur Firebase et que le
+  profil local est deconnecte, proposer la reconnexion en un tap (ou auto-restaurer).
+- Abonnement 1 EUR/mois : Google Play Billing (`com.android.billingclient:billing:7.1.1` deja dans
+  app/build.gradle) + RevenueCat recommande. Rien d'implemente.
+- Biometrie/Pass Collector : question utilisateur en suspens — la biometrie n'a de sens que pour
+  proteger une session existante ; avec Firebase elle peut deverrouiller la session locale sans
+  retaper le mot de passe.
