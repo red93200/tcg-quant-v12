@@ -36,3 +36,5 @@ tools/market_cache/
 
 tools/scan_bench/bench/
 tools/scan_bench/bench_results*.json
+tools/scan_bench/shots/
+tools/scan_bench/*.png

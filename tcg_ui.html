@@ -1825,6 +1825,68 @@ header{margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line
   color:var(--text);
 }
 
+/* === V12.8 PAGE DE CONNEXION PLEIN ÉCRAN === */
+.confirm-modal.lgn-screen{padding:0;align-items:stretch;justify-content:center;background:var(--bg)}
+.lgn-page{
+  width:100%;max-width:460px;margin:0 auto;background:var(--bg);color:var(--text);
+  overflow-y:auto;-webkit-overflow-scrolling:touch;font-family:var(--sans);
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 24px calc(env(safe-area-inset-bottom,0px) + 24px);
+  display:flex;flex-direction:column;
+}
+.lgn-top{display:flex;align-items:center;justify-content:space-between;margin:0 -10px 18px}
+.lgn-back{width:44px;height:44px;min-height:44px;border-radius:50%;border:0;background:transparent;color:var(--text);padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.lgn-back:active{background:var(--panel2)}
+.lgn-back svg,.lgn-eye svg,.lgn-note svg,.lgn-alt-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.lgn-brand{font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.lgn-top-spacer{width:44px}
+.lgn-title{font-size:clamp(27px,7.6vw,32px);line-height:1.14;font-weight:800;letter-spacing:-.025em;text-align:center;margin:10px auto 10px;max-width:320px;color:var(--text)}
+.lgn-sub{font-size:15px;line-height:1.45;color:var(--muted);text-align:center;margin:0 0 24px}
+.lgn-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--panel2);margin-bottom:26px}
+.lgn-seg button{min-height:44px;border:0;border-radius:10px;background:transparent;color:var(--muted);font:700 14px var(--sans);cursor:pointer;padding:0 8px}
+.lgn-seg button.is-active{background:var(--panel);color:var(--text);box-shadow:0 1px 4px rgba(15,23,42,.14)}
+#lgnForm{display:flex;flex-direction:column;gap:22px;margin:0}
+.lgn-field{position:relative}
+.lgn-field[hidden],.lgn-consent[hidden],.lgn-error[hidden],.lgn-account[hidden]{display:none !important}
+.lgn-field label{position:absolute;top:-9px;left:12px;padding:0 6px;background:var(--bg);font-size:13px;font-weight:600;line-height:18px;color:var(--muted);z-index:1;pointer-events:none}
+.lgn-field input{display:block;width:100%;box-sizing:border-box;height:58px;min-height:58px;padding:0 16px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--text) 22%,transparent);background:transparent;color:var(--text);font:500 16px var(--sans);outline:none;box-shadow:none}
+.lgn-field input::placeholder{color:color-mix(in srgb,var(--muted) 72%,transparent);font-weight:400}
+.lgn-field:focus-within input{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+.lgn-field:focus-within label{color:var(--accent)}
+.lgn-field.is-invalid input{border-color:var(--red)}
+.lgn-field.is-invalid label{color:var(--red)}
+.lgn-field-pw input{padding-right:56px}
+.lgn-eye{position:absolute;right:6px;top:7px;width:44px;height:44px;min-height:44px;border:0;border-radius:50%;background:transparent;color:var(--muted);padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.lgn-eye[aria-pressed="true"]{color:var(--accent)}
+.lgn-consent{display:flex;align-items:flex-start;gap:12px;font-size:13px;line-height:1.45;color:var(--muted);cursor:pointer;margin-top:-4px}
+.lgn-consent input{width:22px;height:22px;min-height:22px;margin:0;flex-shrink:0;accent-color:var(--accent)}
+.lgn-error{margin:-6px 0 -4px;padding:10px 12px;border-radius:10px;font-size:13.5px;line-height:1.4;font-weight:600;color:var(--red);background:color-mix(in srgb,var(--red) 10%,transparent)}
+.lgn-submit{width:100%;min-height:54px !important;border-radius:12px !important;font-size:16px !important;font-weight:700 !important;letter-spacing:.01em;justify-content:center}
+.lgn-submit[disabled]{opacity:.6}
+.lgn-note{display:flex;align-items:flex-start;gap:10px;margin:16px 0 0;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.lgn-note svg{width:16px;height:16px;margin-top:1px}
+.lgn-divider{display:flex;align-items:center;gap:14px;margin:26px 0 18px;color:var(--muted);font-size:13.5px}
+.lgn-divider::before,.lgn-divider::after{content:"";flex:1;height:1px;background:color-mix(in srgb,var(--text) 16%,transparent)}
+.lgn-alt{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.lgn-alt-btn{min-height:56px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--text) 16%,transparent);background:var(--panel);color:var(--text);font:700 14px var(--sans);display:inline-flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;padding:0 10px}
+.lgn-alt-btn svg{color:var(--accent)}
+.lgn-alt-btn:active{background:var(--panel2)}
+.lgn-link-btn{border:0;background:transparent;color:var(--accent);font:700 14px var(--sans);min-height:44px;padding:0 12px;cursor:pointer;align-self:center}
+.lgn-foot-link{margin-top:auto;padding-top:22px;color:var(--muted);font-weight:600;font-size:13px}
+.lgn-account{display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:14px}
+.lgn-big-avatar{width:96px;height:96px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#7C3AED));box-shadow:0 10px 28px color-mix(in srgb,var(--accent) 32%,transparent);margin-bottom:20px}
+.lgn-hello{font-size:17px;color:var(--muted);margin:0}
+.lgn-title-name{margin:2px auto 12px;overflow-wrap:anywhere}
+.lgn-chip{display:inline-flex;align-items:center;min-height:30px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.lgn-stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;margin:26px 0 26px}
+.lgn-stats div{padding:16px 10px;border-radius:14px;background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.lgn-stats strong{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--text)}
+.lgn-stats span{font-size:13px;color:var(--muted)}
+.lgn-account .lgn-link-btn{margin-top:8px}
+@media (min-width:700px){
+  .confirm-modal.lgn-screen{background:rgba(12,14,20,.75);align-items:center}
+  .lgn-page{max-height:92vh;border-radius:24px;padding:18px 36px 28px;box-shadow:0 24px 64px rgba(0,0,0,.35)}
+}
+
 /* === V12.7 AVATAR COMPTE DANS LE HEADER (acces direct connexion) === */
 .header-avatar-btn {
   position: relative; width: 44px; height: 44px; min-width: 44px; border-radius: 50%;
@@ -5577,74 +5639,87 @@ button.primary:active{
   </div>
 </div>
 
-<div id="tcgModernAuthModal" class="confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="tcgModernAuthModalTitle">
-  <div class="confirm-box modern-auth-modal-box">
-    <div class="spread" style="margin-bottom:4px">
-      <span class="pill green">Connexion instantanée · 0 Pub</span>
-      <button type="button" class="ghost small" id="tcgModernAuthModalCloseBtn" aria-label="Fermer" style="min-height:36px">✕</button>
+<div id="tcgModernAuthModal" class="confirm-modal lgn-screen" hidden role="dialog" aria-modal="true" aria-labelledby="tcgModernAuthModalTitle">
+  <div class="lgn-page">
+    <div class="lgn-top">
+      <button type="button" class="lgn-back" id="tcgModernAuthModalCloseBtn" aria-label="Fermer la page de connexion">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <span class="lgn-brand">TCG Quant</span>
+      <span class="lgn-top-spacer" aria-hidden="true"></span>
     </div>
-    <h2 id="tcgModernAuthModalTitle" class="modern-auth-title" style="margin-top:4px">Profils &amp; sécurité locale</h2>
-    <p class="modern-auth-sub">Protégez vos classeurs par code PIN ou clé de liaison — vos données restent sur cet appareil. La connexion en ligne arrive dans une prochaine version.</p>
 
-    <div id="tcgModernAuthActiveBadge" class="panel2" style="padding:10px 12px;border-radius:12px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-      <span class="small" id="tcgModernAuthActiveText">Profil actif : Collection Principale</span>
-      <div class="flex wrap" style="gap:6px">
-        <button type="button" class="ghost small" id="tcgModernAuthGoProfilesBtn" style="min-height:34px">Gérer mes profils</button>
-        <button type="button" class="ghost small" id="tcgModernAuthGoDonateBtn" style="min-height:34px">Soutenir (1 € / Don)</button>
+    <div id="lgnAccountView" class="lgn-account" hidden>
+      <div class="lgn-big-avatar" id="lgnBigAvatar" aria-hidden="true">C</div>
+      <p class="lgn-hello">Bonjour,</p>
+      <h2 class="lgn-title lgn-title-name" id="lgnAccountName">Collection</h2>
+      <span class="lgn-chip" id="lgnAccountChip">Compte personnel</span>
+      <div class="lgn-stats">
+        <div><strong id="lgnStatCards">0</strong><span>cartes</span></div>
+        <div><strong id="lgnStatProfiles">1</strong><span>profils</span></div>
+      </div>
+      <button type="button" class="primary lgn-submit" id="lgnAccountDoneBtn">Retour à ma collection</button>
+      <button type="button" class="lgn-link-btn" id="lgnSwitchAccountBtn">Utiliser un autre compte</button>
+    </div>
+
+    <div id="lgnFormView">
+      <h2 id="tcgModernAuthModalTitle" class="lgn-title">Connectez-vous à votre classeur.</h2>
+      <p class="lgn-sub" id="lgnSub">Heureux de vous revoir.</p>
+
+      <div class="lgn-seg" role="tablist" aria-label="Connexion ou création de compte">
+        <button type="button" role="tab" id="lgnTabLogin" class="is-active" aria-selected="true">Connexion</button>
+        <button type="button" role="tab" id="lgnTabRegister" aria-selected="false">Créer un compte</button>
+      </div>
+
+      <form id="lgnForm" novalidate autocomplete="on">
+        <div class="lgn-field" id="lgnNameField" hidden>
+          <label for="lgnName">Nom affiché</label>
+          <input id="lgnName" type="text" maxlength="40" autocomplete="nickname" placeholder="Ex : Classeur de Reda">
+        </div>
+        <div class="lgn-field">
+          <label for="lgnIdent">Identifiant ou e-mail</label>
+          <input id="lgnIdent" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="exemple@email.com">
+        </div>
+        <div class="lgn-field lgn-field-pw">
+          <label for="lgnSecret">Mot de passe</label>
+          <input id="lgnSecret" type="password" autocomplete="current-password" placeholder="4 caractères minimum">
+          <button type="button" class="lgn-eye" id="lgnEyeBtn" aria-label="Afficher le mot de passe" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <div class="lgn-field" id="lgnConfirmField" hidden>
+          <label for="lgnConfirm">Confirmer le mot de passe</label>
+          <input id="lgnConfirm" type="password" autocomplete="new-password" placeholder="Retapez votre mot de passe">
+        </div>
+        <label class="lgn-consent" id="lgnConsentRow" hidden>
+          <input type="checkbox" id="lgnConsent">
+          <span>J’accepte que mon identifiant soit enregistré sous forme hachée sur cet appareil (RGPD).</span>
+        </label>
+        <p class="lgn-error" id="lgnError" role="alert" hidden></p>
+        <button type="submit" class="primary lgn-submit" id="lgnSubmit">Se connecter</button>
+      </form>
+
+      <p class="lgn-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        <span>Compte enregistré sur cet appareil uniquement. Le mot de passe est haché et ne peut pas être récupéré en cas d’oubli.</span>
+      </p>
+
+      <div class="lgn-divider"><span>ou continuer avec</span></div>
+
+      <div class="lgn-alt">
+        <button type="button" class="lgn-alt-btn" id="modalPasskeyBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v3a6 6 0 0 1-1.2 3.6L10 19"/><path d="M8 11a4 4 0 0 1 8 0v2a10 10 0 0 1-1 4.4"/><path d="M5 15.5A12 12 0 0 0 5 11a7 7 0 0 1 11.5-5.4"/><path d="M19 10.5c.1 2.2 0 4.3-.5 6"/></svg>
+          <span>Biométrie</span>
+        </button>
+        <button type="button" class="lgn-alt-btn" id="modalCollectorPassBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><path d="M14 14h3v3h-3zM20 14v.01M20 20v.01M17 20h.01M20 17h.01"/></svg>
+          <span>Pass Collector</span>
+        </button>
       </div>
     </div>
 
-    <div class="modern-auth-divider" hidden><span>Je me connecte avec</span></div>
-
-    <div class="social-pills-stack" hidden>
-      <button type="button" class="social-pill-btn fb" data-modal-social="facebook">
-        <span class="sp-icon" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="12" fill="#FFFFFF"/><path d="M15.12 12.65l.36-2.35h-2.25V8.77c0-.64.31-1.27 1.33-1.27h1.03V5.5s-.93-.16-1.82-.16c-1.86 0-3.08 1.13-3.08 3.17v1.79H8.62v2.35h2.07v5.69c.42.07.85.1 1.29.1.44 0 .87-.03 1.29-.1v-5.69h1.85z" fill="#1877F2"/></svg>
-        </span>
-        <span>Continuer avec Facebook</span>
-      </button>
-      <button type="button" class="social-pill-btn google" data-modal-social="google">
-        <span class="sp-icon" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.24 1.26-.96 2.33-2.04 3.05l3.3 2.56c1.92-1.77 3.03-4.38 3.03-7.49 0-.72-.06-1.41-.19-2.08H12z"/><path fill="#FBBC05" d="M5.27 14.28l-.75.57-2.63 2.04C3.56 20.21 7.47 22.5 12 22.5c2.97 0 5.46-.98 7.28-2.66l-3.3-2.56c-.98.66-2.23 1.06-3.98 1.06-3.06 0-5.66-2.07-6.59-4.85l-.14.79z"/><path fill="#34A853" d="M1.89 7.11C1.19 8.51.8 10.1.8 11.75s.39 3.24 1.09 4.64l3.52-2.73c-.21-.62-.33-1.29-.33-1.91 0-.62.12-1.29.33-1.91L1.89 7.11z"/><path fill="#4285F4" d="M12 5.38c1.68 0 3.18.58 4.37 1.71l3.27-3.27C17.45 1.79 14.97.75 12 .75 7.47.75 3.56 3.04 1.89 7.11l3.52 2.73C6.34 7.06 8.94 5.38 12 5.38z"/></svg>
-        </span>
-        <span>Continuer avec Google</span>
-      </button>
-      <button type="button" class="social-pill-btn apple" data-modal-social="apple">
-        <span class="sp-icon" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M16.365 12.64c-.025-2.37 1.936-3.515 2.024-3.57-1.104-1.614-2.82-1.835-3.428-1.86-1.454-.148-2.847.86-3.585.86-.74 0-1.88-.84-3.095-.817-1.59.024-3.06.927-3.878 2.353-1.658 2.874-.423 7.127 1.188 9.457.79 1.14 1.727 2.418 2.96 2.372 1.19-.048 1.64-.768 3.078-.768 1.437 0 1.842.768 3.096.743 1.28-.022 2.09-1.162 2.874-2.306.908-1.326 1.28-2.612 1.302-2.68-.03-.012-2.51-.963-2.536-3.784zM14.01 5.66c.654-.795 1.095-1.898.974-3.003-.942.038-2.084.628-2.76 1.42-.604.698-1.134 1.824-.992 2.905 1.052.082 2.125-.53 2.778-1.322z"/></svg>
-        </span>
-        <span>Continuer avec Apple</span>
-      </button>
-      <button type="button" class="social-pill-btn discord" data-modal-social="discord">
-        <span class="sp-icon" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M19.27 5.33C17.94 4.71 16.5 4.26 15 4a.09.09 0 0 0-.07.03c-.18.33-.39.76-.53 1.09a16.09 16.09 0 0 0-4.8 0c-.14-.34-.35-.76-.54-1.09-.01-.02-.04-.03-.07-.03-1.5.26-2.93.71-4.27 1.33-.01 0-.02.01-.03.02-2.72 4.07-3.47 8.03-3.1 11.95 0 .02.01.04.03.05 1.8 1.32 3.53 2.12 5.24 2.65.03.01.06 0 .07-.02.4-.55.76-1.13 1.07-1.74.02-.04 0-.08-.04-.09-.57-.22-1.11-.48-1.64-.78-.04-.02-.04-.08-.01-.11.11-.08.22-.17.33-.25.02-.02.05-.02.07-.01 3.44 1.57 7.15 1.57 10.55 0 .02-.01.05-.01.07.01.11.09.22.17.33.26.04.03.04.09-.01.11-.52.31-1.07.56-1.64.78-.04.01-.05.06-.04.09.32.61.68 1.19 1.07 1.74.03.01.06.02.09.01 1.72-.53 3.45-1.33 5.25-2.65.02-.01.03-.03.03-.05.44-4.53-.73-8.46-3.1-11.95-.01-.01-.02-.02-.04-.02zM8.52 14.91c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12 0 1.17-.84 2.12-1.89 2.12zm6.97 0c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12 0 1.17-.83 2.12-1.89 2.12z"/></svg>
-        </span>
-        <span>Continuer avec Discord</span>
-      </button>
-    </div>
-
-    <div id="modalSocialQuickBox" class="social-quick-step" hidden>
-      <div class="spread wrap" style="margin-bottom:8px">
-        <strong id="modalSocialQuickTitle" style="font-size:13.5px">Continuer avec Google</strong>
-        <button type="button" class="ghost small" id="modalSocialQuickCloseBtn" style="min-height:28px;padding:2px 8px">✕</button>
-      </div>
-      <div class="flex wrap" style="gap:8px">
-        <input id="modalSocialQuickInput" type="text" placeholder="Votre @e-mail ou pseudo" style="flex:1;min-width:180px;min-height:44px">
-        <button type="button" class="primary" id="modalSocialQuickSubmitBtn" style="min-height:44px;border-radius:999px;padding:0 18px">Continuer →</button>
-      </div>
-      <p class="small muted" style="margin:6px 0 0;font-size:11px">✓ Zéro spam, zéro pub · Vos cartes et classeurs actuels sont conservés.</p>
-    </div>
-
-    <div class="innov-auth-grid" style="margin-top:14px">
-      <button type="button" class="innov-auth-card" id="modalPasskeyBtn">
-        <strong>🔐 Biométrie 1-tap</strong>
-        <span>Empreinte / Face ID / Hello sans mot de passe.</span>
-      </button>
-      <button type="button" class="innov-auth-card" id="modalCollectorPassBtn">
-        <strong>⚡ Pass Collector QR</strong>
-        <span>Relier Mobile ↔ PC par QR ou Clé.</span>
-      </button>
-    </div>
+    <button type="button" class="lgn-link-btn lgn-foot-link" id="tcgModernAuthGoProfilesBtn">Gérer mes profils et la confidentialité</button>
+    <span id="tcgModernAuthActiveText" hidden></span>
   </div>
 </div>
 
@@ -15843,6 +15918,7 @@ function syncHeaderAvatar() {
 function openModernAuthModal() {
   syncTopAccountBadge();
   syncHeaderAvatar();
+  if (typeof window.__lgnRender === 'function') window.__lgnRender(false);
   const m = $('tcgModernAuthModal');
   if (m) {
     m.hidden = false;
@@ -15856,6 +15932,104 @@ function closeModernAuthModal() {
 }
 window.openModernAuthModal = openModernAuthModal;
 window.closeModernAuthModal = closeModernAuthModal;
+
+(function initLoginScreen() {
+  const form = $('lgnForm');
+  if (!form) return;
+  let mode = 'login';
+  const PROV = { google: 'Google', facebook: 'Facebook', apple: 'Apple', discord: 'Discord', passkey: 'Biométrie', collector_pass: 'Pass Collector', direct: 'Compte personnel' };
+  const activeProfile = () => {
+    const ps = (data && data.profiles) || [];
+    return ps.find(p => p.profile_id === data.active_profile_id) || ps[0] || null;
+  };
+  function showError(msg, fieldId) {
+    const box = $('lgnError');
+    form.querySelectorAll('.lgn-field.is-invalid').forEach(f => f.classList.remove('is-invalid'));
+    if (!msg) { box.hidden = true; box.textContent = ''; return; }
+    box.textContent = msg;
+    box.hidden = false;
+    const input = fieldId ? $(fieldId) : null;
+    if (input) { input.closest('.lgn-field')?.classList.add('is-invalid'); input.focus(); }
+  }
+  function setMode(next) {
+    mode = next === 'register' ? 'register' : 'login';
+    const reg = mode === 'register';
+    $('lgnTabLogin').classList.toggle('is-active', !reg);
+    $('lgnTabRegister').classList.toggle('is-active', reg);
+    $('lgnTabLogin').setAttribute('aria-selected', String(!reg));
+    $('lgnTabRegister').setAttribute('aria-selected', String(reg));
+    $('lgnNameField').hidden = !reg;
+    $('lgnConfirmField').hidden = !reg;
+    $('lgnConsentRow').hidden = !reg;
+    $('lgnSecret').setAttribute('autocomplete', reg ? 'new-password' : 'current-password');
+    $('tcgModernAuthModalTitle').textContent = reg ? 'Créez votre compte collectionneur.' : 'Connectez-vous à votre classeur.';
+    $('lgnSub').textContent = reg ? 'Vos cartes déjà scannées sont conservées.' : 'Heureux de vous revoir.';
+    $('lgnSubmit').textContent = reg ? 'Créer mon compte' : 'Se connecter';
+    showError('');
+  }
+  function render(forceForm) {
+    const p = activeProfile();
+    const prov = (p && p.auth_provider) || 'local';
+    const logged = prov !== 'local' && !forceForm;
+    $('lgnAccountView').hidden = !logged;
+    $('lgnFormView').hidden = logged;
+    if (logged) {
+      const nm = String(p.name || 'Collection').trim();
+      $('lgnBigAvatar').textContent = nm.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || 'C';
+      $('lgnAccountName').textContent = nm;
+      $('lgnAccountChip').textContent = (PROV[prov] || 'Compte') + (p.auth_hint ? ' · ' + p.auth_hint : '');
+      $('lgnStatCards').textContent = String(Number(p.quantity || 0));
+      $('lgnStatProfiles').textContent = String(((data && data.profiles) || []).length || 1);
+    } else {
+      setMode(mode);
+    }
+  }
+  window.__lgnRender = render;
+  $('lgnTabLogin').onclick = () => setMode('login');
+  $('lgnTabRegister').onclick = () => setMode('register');
+  $('lgnSwitchAccountBtn').onclick = () => { mode = 'login'; render(true); $('lgnIdent').focus(); };
+  $('lgnAccountDoneBtn').onclick = () => closeModernAuthModal();
+  $('lgnEyeBtn').onclick = () => {
+    const show = $('lgnSecret').type === 'password';
+    $('lgnSecret').type = show ? 'text' : 'password';
+    $('lgnConfirm').type = show ? 'text' : 'password';
+    $('lgnEyeBtn').setAttribute('aria-pressed', String(show));
+    $('lgnEyeBtn').setAttribute('aria-label', show ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
+  };
+  form.onsubmit = async ev => {
+    ev.preventDefault();
+    const reg = mode === 'register';
+    const ident = $('lgnIdent').value.trim();
+    const secret = $('lgnSecret').value.trim();
+    if (ident.length < 2) return showError('Saisissez votre identifiant ou e-mail (2 caractères minimum).', 'lgnIdent');
+    if (secret.length < 4) return showError('Le mot de passe doit contenir au moins 4 caractères.', 'lgnSecret');
+    if (reg && secret !== $('lgnConfirm').value.trim()) return showError('Les deux mots de passe ne correspondent pas.', 'lgnConfirm');
+    if (reg && !$('lgnConsent').checked) return showError('Cochez la case de consentement pour créer votre compte.');
+    showError('');
+    const btn = $('lgnSubmit');
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = reg ? 'Création…' : 'Connexion…';
+    try {
+      const snap = await api('connect_profile_direct', ident, secret, reg ? $('lgnName').value.trim() : '', '◆', true, reg, reg, mode);
+      if (snap && snap.__error__) { showError(snap.__error__); return; }
+      data = snap;
+      window.data = data;
+      ['lgnIdent', 'lgnSecret', 'lgnConfirm', 'lgnName'].forEach(id => { $(id).value = ''; });
+      $('lgnConsent').checked = false;
+      if (typeof window.syncProfileBar === 'function') window.syncProfileBar(data);
+      renderAll();
+      syncTopAccountBadge();
+      closeModernAuthModal();
+      toast(reg ? 'Compte créé. Vous êtes connecté.' : 'Vous êtes connecté.');
+    } catch (err) {
+      showError(String((err && err.message) || err || 'Connexion impossible.'));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  };
+})();
 
 if ($('topAccountBtn')) {
   $('topAccountBtn').onclick = () => openModernAuthModal();
