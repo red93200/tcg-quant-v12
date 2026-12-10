@@ -1,0 +1,251 @@
+# TCG Quant V12 — Audit de reprise (pour un agent IA moins puissant)
+
+Dernière mise à jour : 2026-12-10. Ce document suffit pour reprendre le travail sans relire l'historique.
+Règle d'or du projet : **ne jamais afficher une identité ou un prix non prouvé**. En cas de doute, l'app doit
+dire « édition à confirmer » et ne montrer aucune cote.
+
+---
+
+## 1. Environnement (à copier tel quel)
+
+| Élément | Valeur |
+|---|---|
+| Racine du dépôt | `C:\Users\Parents Serri\Desktop\TCG_Analyzer\nouvelle version\TCG_Quant_V12` |
+| Python (le `python` du PATH est un faux) | `C:\Users\Parents Serri\AppData\Local\Python\pythoncore-3.15-64\python.exe -B` |
+| JDK pour Gradle | `$env:JAVA_HOME = "C:\Users\Parents Serri\.jdks\temurin-17"` |
+| adb | `C:\Users\Parents Serri\AppData\Local\Android\Sdk\platform-tools\adb.exe` |
+| Émulateur | AVD `Medium_Phone_API_37.0`, série `emulator-5554` |
+| Identifiant de l'app | `app.tcgquant.classeur` |
+| Dépôt GitHub | `red93200/tcg-quant-v12` (public, branche `master`) |
+| Shell | PowerShell. Utiliser `npx.cmd` (pas `npx`), `npx.cmd cap sync android` (jamais `cap sync` seul) |
+
+Pièges connus :
+- `rg` n'est pas installé. Chercher avec `Select-String`.
+- Les fichiers sources sont en CRLF. Pour un remplacement multi-lignes par script Python : lire, remplacer `\r\n`
+  par `\n`, modifier, puis réécrire en CRLF.
+- `mobile_store/build_mobile_www.py` contient le moteur mobile JavaScript **dans une chaîne Python non brute** :
+  chaque antislash JavaScript doit y être **doublé** (`\\d`, `\\b`). Une regex avec un seul antislash casse le bundle
+  sans erreur Python.
+- Les 2 tests WebView2 de `test_v12_backend.py` sont ignorés sur ce poste (WebView2 ne démarre pas) : c'est attendu.
+
+### Cycle de travail complet (une commande)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\scan_bench\rebuild_install.ps1
+```
+
+Cette commande reconstruit `mobile_store/www/index.html`, synchronise Capacitor, compile l'APK debug, l'installe et
+relance l'app sur l'émulateur. Démarrer l'émulateur avant :
+
+```powershell
+Start-Process "C:\Users\Parents Serri\AppData\Local\Android\Sdk\emulator\emulator.exe" -ArgumentList "-avd","Medium_Phone_API_37.0","-no-snapshot-save","-no-boot-anim"
+```
+
+### Vérifications obligatoires avant chaque commit
+
+```powershell
+$py = "C:\Users\Parents Serri\AppData\Local\Python\pythoncore-3.15-64\python.exe"
+node --check tcg_scan.js                       # syntaxe du scanner
+& $py -B tools\scan_bench\check_js.py          # syntaxe de tous les scripts du bundle : attendu "bad: 0"
+& $py -B test_regression.py                    # attendu "39 réussis, 0 ignorés, 0 échoués"
+& $py -B tools\scan_bench\bench_scan.py            # attendu SCORE >= 15/16
+& $py -B tools\scan_bench\bench_scan.py --degrade  # attendu SCORE >= 12/16
+```
+
+Les deux derniers scores sont des planchers : une modification du scanner qui les fait baisser doit être annulée.
+Une ligne `FAIL` est acceptable **seulement** si le résultat est « édition à confirmer » (mode `partial_edition`).
+Une ligne `FAIL` qui affiche une mauvaise carte en mode `online_verified` ou `mobile_verified` est un bug bloquant.
+
+---
+
+## 2. Carte du code
+
+| Fichier | Rôle |
+|---|---|
+| `tcg_ui.html` | Toute l'interface (HTML + CSS + JS). Surcharges d'accessibilité dans `<style id="tcgMobileA11yOverrides">` |
+| `tcg_scan.js` | Scanner : caméra, capture, OCR, analyse du texte, fiche de résultat |
+| `tcg_grading.js` | Gradation optique |
+| `mobile_store/build_mobile_www.py` | Assemble le bundle mobile. Contient `MOBILE_BRIDGE_SHIM` = moteur mobile (stockage, recherche, identification) |
+| `mobile_store/android/.../MainActivity.java` | Pont natif : OCR ML Kit (`recognizeTextBase64`, `recognizeTextBase64Async`) |
+| `mobile_store/pokemon_set_index.json` | Index des 224 extensions Pokémon (total officiel + abréviation imprimée). Généré par `tools/build_set_index.py` |
+| `tools/build_market_snapshot.py` | Batch quotidien de prix mesurés (TCGdex, Scryfall, YGOPRODeck) |
+| `.github/workflows/market_snapshot.yml` | Lance le batch chaque nuit, publie sur la branche `gh-pages` |
+| `mobile_store/measured_snapshot_url.txt` | URL du snapshot de prix lue au build |
+| `tcg_bridge.py`, `tcg_directory.py` | Moteur de la version PC (logique en double du moteur mobile) |
+| `tools/scan_bench/` | Banc de test du scanner (voir section 4) |
+
+### Chaîne d'identification du scanner (ordre d'exécution)
+
+1. `triggerCapture` (`tcg_scan.js`) : rafale de 5 frames vidéo, garde la plus nette, vérifie qu'une carte est présente.
+2. `grabHighResStillDataUrl` : tente une photo pleine résolution (`ImageCapture.takePhoto`). Retourne `null` si elle
+   n'apporte rien ; on garde alors la frame vidéo.
+3. `identifyFromImage` → `inspectImageClientHints` :
+   - passe OCR sur l'image entière ;
+   - calcul de l'emprise de la carte à partir des positions du texte (variable `box`) ;
+   - 4 passes OCR sur des bandeaux recadrés et agrandis (`zonePass`) : 1 en haut (titre), 3 en bas (numéro, extension).
+4. `parseStructuredCardOcr` : extrait univers, titres candidats, fractions (`fractionReadings`), lignes porteuses de
+   fraction (`fractionLines`), lignes de nom (`nameLines`), codes MTG (`mtgSetCodes`, `mtgCollectorNums`).
+5. `auto_identify_card` (dans `MOBILE_BRIDGE_SHIM`, chercher `m === 'auto_identify_card'`) :
+   - recherche dans le catalogue embarqué et la collection ;
+   - recherche en ligne par nom (TCGdex, Scryfall, YGOPRODeck, etc.) ;
+   - bloc « 2bis » : identification **numéro d'abord** (chercher `2bis. Identification`) ;
+   - départage par numéro approché (chercher `Départage par numéro approché`) ;
+   - décision : identité confirmée seulement si `hasStrongNumberProof` est vrai, sinon « édition à confirmer ».
+
+---
+
+## 3. Ce qui a été fait le 2026-12-10 sur le scanner
+
+### Diagnostic mesuré
+
+Banc de 16 cartes réelles (12 Pokémon FR de 1999 à 2024, 4 Magic), images officielles nettes, donc le cas le plus
+favorable. Résultat avant correction : **6/16**. Les causes, toutes observées dans les sorties du banc :
+
+| Cause | Exemple observé |
+|---|---|
+| Le pont natif réduit toute image à 1800 px : le petit texte devient illisible | `199/165` lu `99/165` ; `238/191` lu `288/191` |
+| Le numéro n'était accepté que si numérateur ≤ dénominateur + 120 | `232/091` (Mew ex, carte secrète) rejeté |
+| Le titre retenu était le bloc de texte le plus haut, même si c'était les PV | titre « Pvl » pour Roitiflam (`Pvl50`) |
+| Le suffixe EX/VMAX est un logo que l'OCR ne lit pas : conflit de mécanique, carte rejetée | Xerneas EX `146/146` trouvé puis refusé |
+| Le code promo n'était pas utilisé dans la requête en ligne | Pikachu EX `XY124` non trouvé |
+| Le nom lu devait correspondre presque exactement | « PikachueK », « DracaufeuX » sans résultat |
+| Magic : code d'extension et numéro collector du bas non exploités | L'Anneau Unique : 5 éditions proposées |
+
+### Corrections appliquées
+
+| Correction | Où |
+|---|---|
+| Passes OCR par bandeaux haut/bas, recadrés en pleine définition et agrandis | `tcg_scan.js`, `zonePass` |
+| Localisation de la carte par l'emprise du texte (photo avec fond) | `tcg_scan.js`, variable `box` |
+| Le pont natif renvoie la largeur de chaque ligne (`wRel`) | `MainActivity.java` |
+| Photo pleine résolution avec définition maximale demandée | `tcg_scan.js`, `grabHighResStillDataUrl` |
+| Fractions : numérateur accepté jusqu'à 3 × le dénominateur | `tcg_scan.js`, `parseStructuredCardOcr` |
+| Titres : rejet des lectures de PV (`Pvl50`, `6l70`) | `tcg_scan.js`, `cleanCandidateTitle` |
+| Identification numéro d'abord : total officiel ou abréviation → extension → carte, nom en simple vérification | shim, bloc 2bis |
+| Dénominateur avec un chiffre parasite (`215/2083`) : essai en retirant un chiffre | shim, bloc 2bis |
+| 2e tour : requête « début du nom + numéro », fraction acceptée à une erreur près | shim, `2e tour` |
+| Promos : le code imprimé désigne directement la carte (`xyp-XY124`) | shim, `PROMO_SETS` |
+| Magic : `cards/{set}/{numéro}` sur Scryfall, version anglaise ou localisée selon le titre lu | shim, bloc 2bis |
+| Une fraction exacte prime sur l'absence du suffixe EX/GX/V | shim, `evaluateCandidate` |
+
+### Résultats après correction
+
+| Banc | Avant | Après |
+|---|---|---|
+| Images nettes (16 cartes) | 6/16 | **15/16** |
+| Photo simulée : carte inclinée de 4°, fond bois, flou, reflet, carte de 780 px de large | non mesuré | **12/16** |
+
+Aucune fausse identification dans les deux bancs : les 5 échecs restants affichent « édition à confirmer ».
+Temps d'identification sur émulateur : 1,5 à 2,6 s (4 passes OCR de plus qu'avant).
+
+### Ce qui n'est PAS vérifié
+
+- **Aucun test sur un vrai téléphone.** La caméra de l'émulateur est virtuelle et plafonne à 960 × 1280 : la photo
+  pleine résolution n'y apporte rien, donc `grabHighResStillDataUrl` y retourne toujours `null`. Son effet réel sur
+  le Samsung S25 est inconnu. C'est la première chose à valider (tâche A).
+- Le banc ne contient ni Yu-Gi-Oh!, ni One Piece, ni Lorcana, ni carte japonaise.
+- La photo simulée est plus dure qu'une vraie photo 12 MP en définition, mais plus simple en éclairage.
+
+---
+
+## 4. Banc de test du scanner
+
+`tools/scan_bench/bench_scan.py` télécharge les images une fois (dossier `tools/scan_bench/bench/`, ignoré par git),
+les injecte dans `window.TCGScan.identifyFromImage(dataUrl, '', 'file', {silentSheet: true})` sur l'émulateur, puis
+compare au résultat attendu. Pour chaque échec il affiche le texte lu en haut, en bas, les numéros et les candidats.
+
+Pour ajouter une carte Pokémon : ajouter son identifiant TCGdex à `POKEMON_IDS` (format `sv03.5-199`, numéro sur 3
+chiffres pour les extensions récentes). Pour Magic : ajouter `set/numéro` à la liste de `build_set()`.
+
+Autres outils du dossier : `bench_zones.py` (montre ce que l'OCR lit bandeau par bandeau), `emu_camera_probe.py`
+(définition de la vidéo et de la photo), `check_js.py` (syntaxe du bundle).
+
+---
+
+## 5. Tâches restantes, par priorité
+
+Chaque tâche est autonome. Faire une tâche, lancer les vérifications de la section 1, committer, passer à la suivante.
+
+### A. Valider le scanner sur le Samsung S25 — nécessite le propriétaire
+
+1. Le propriétaire active le débogage USB et branche le téléphone. `adb devices` doit lister un appareil.
+2. Installer : `adb -s <série> install -r mobile_store\android\app\build\outputs\apk\debug\app-debug.apk`.
+3. Adapter `tools/scan_bench/emu_camera_probe.py` (remplacer `emulator-5554` par la série) et le lancer.
+   Noter `video` et `photo`. Attendu : `photo` nettement plus grande que `video`.
+4. Scanner 10 cartes réelles. Pour chacune, lire `window.TCGScan.getState().lastScanDetails` par CDP et noter
+   `identification_mode`, `detected_numbers`, `forensics.sourceMP`.
+5. Si `sourceMP` reste sous 2 : la photo pleine résolution n'est pas utilisée. Vérifier dans
+   `grabHighResStillDataUrl` les deux retours anticipés (orientation différente, gain inférieur à 1,25).
+
+Critère de réussite : au moins 8 cartes sur 10 en `online_verified` ou `mobile_verified`, aucune fausse identité.
+
+### B. Reconnaissance visuelle de secours — la vraie réponse aux cartes sans numéro lisible
+
+Problème : sur les cartes à illustration pleine (Noctali VMAX alt art) ou les photos floues, le numéro est illisible.
+Le nom est lu, mais il existe 20 à 150 cartes de ce nom. Les applications concurrentes comparent l'image.
+
+Solution proposée, à coût nul : quand le résultat est `partial_edition`, comparer l'illustration photographiée à
+celles des candidats de même nom.
+
+1. Dans le shim, à l'endroit où `isExactEditionConfirmed` est faux, récupérer la liste complète des cartes du nom :
+   `https://api.tcgdex.net/v2/fr/cards?name=like:<nom>` renvoie pour chaque carte `id`, `localId`, `name`, `image`.
+   Limiter à 60 cartes.
+2. Écrire dans `tcg_scan.js` une fonction `artSignature(imageOuCanvas, box)` : dessiner la zone d'illustration
+   (de 12 % à 52 % de la hauteur de la carte, de 8 % à 92 % de la largeur) dans un canvas 32 × 32, convertir en
+   niveaux de gris, retourner le tableau de 1024 valeurs centré-réduit (soustraire la moyenne, diviser par l'écart-type).
+3. Charger chaque image candidate avec `<image>/low.webp` et `img.crossOrigin = 'anonymous'`. Calculer sa signature
+   avec `box` = carte entière.
+4. Score = corrélation entre la signature de la photo et celle du candidat (somme des produits / 1024).
+5. Accepter le meilleur candidat seulement si son score ≥ 0,55 **et** dépasse le second d'au moins 0,12. Sinon,
+   ne rien confirmer, mais trier les candidats proposés par score décroissant.
+6. Marquer le résultat `identification_mode: 'visual_verified'` et l'afficher dans la fiche comme
+   « Identifiée par l'illustration — vérifiez le numéro ».
+
+Les seuils 0,55 et 0,12 sont des points de départ non mesurés : les régler sur le banc. Ajouter au banc un mode
+`--no-number` qui masque le bas de l'image (rectangle noir sur les 12 % du bas) pour forcer ce chemin.
+Critère de réussite : `--degrade` passe de 12/16 à au moins 14/16, toujours sans fausse identité.
+
+Vérifier d'abord que `assets.tcgdex.net` autorise la lecture inter-origine : si `getImageData` lève une
+`SecurityError`, passer par `fetch` + `createImageBitmap`.
+
+### C. Étendre le banc et l'identification aux autres univers
+
+1. Ajouter au banc 4 cartes Yu-Gi-Oh! avec code d'extension visible, 3 One Piece, 3 Lorcana, 2 Pokémon japonaises.
+   Les images YGOPRODeck n'ont pas de code d'extension : utiliser des photos réelles fournies par le propriétaire.
+2. Yu-Gi-Oh! : le code imprimé (`LOB-FR001`) désigne la carte. Ajouter au bloc 2bis une branche qui interroge
+   `https://db.ygoprodeck.com/api/v7/cardinfo.php?fname=<nom>` et retient la carte dont un `card_sets[].set_code`
+   égale le code lu, en remplaçant `-FR` par `-EN`.
+3. One Piece : le code `OP05-119` désigne la carte. Même principe avec le connecteur `optcgapi` déjà présent.
+
+### D. Prix mesurés : étendre la couverture
+
+État : 255 à 274 prix publiés chaque nuit (Pokémon 190, Magic 73, Yu-Gi-Oh! 11) sur 705 cartes visées.
+- Les produits scellés n'ont aucune source gratuite : ne pas inventer de prix.
+- Afficher le badge « ● mesuré le JJ/MM » aussi dans la fiche de scan principale et dans la collection. Il n'existe
+  aujourd'hui que dans le lot multi-cartes (`renderBatchBar` dans `tcg_scan.js`). Les champs sont `measured`,
+  `measured_at`, `price_source`.
+
+### E. Points de l'audit initial encore ouverts
+
+| Point | Détail | Décision du propriétaire requise |
+|---|---|---|
+| Licences | 16 marqueurs `TODO(legal-store)` dans le code, images servies depuis des CDN tiers | oui |
+| Signature de publication | `versionCode 1`, aucun keystore de release | oui |
+| Texte marketing | « L'IA lit nom, numéro et extension » : à reformuler, le scanner est un OCR | non |
+| Tutoiement et vouvoiement mélangés | choisir l'un et harmoniser `tcg_ui.html` | oui (lequel) |
+| Écran Réglages long de 4,8 écrans | regrouper en sections repliables | non |
+| Moteur en double | `tcg_bridge.py` (PC) et le shim JS (mobile) implémentent la même logique | non, chantier long |
+| Dette technique | bundle de 2,4 Mo, 650 `!important`, 151 `innerHTML` | non, chantier long |
+| Statistiques | variations et « conviction » générées par formule pour les cartes sans prix mesuré | étiquetées « théo. », à remplacer au fil de la tâche D |
+
+---
+
+## 6. Règles à respecter pour ne rien casser
+
+1. Ne jamais relâcher `isExactEditionConfirmed` ni afficher un prix quand `price_unverified` est vrai.
+2. Toute carte trouvée en ligne doit avoir son nom vérifié contre le texte lu (`nfNameOk`) avant d'être acceptée.
+3. Ne pas modifier `.github/workflows/market_snapshot.yml` sans relancer le workflow à la main et vérifier
+   `https://red93200.github.io/tcg-quant-v12/snapshot/measured_snapshot.json`.
+4. Ne pas pousser sur GitHub sans demande explicite du propriétaire.
+5. Après toute modification de `MainActivity.java`, il faut recompiler l'APK : la reconstruction du bundle ne suffit pas.
+6. Relancer `tools/build_set_index.py` à chaque nouvelle extension Pokémon, puis reconstruire.

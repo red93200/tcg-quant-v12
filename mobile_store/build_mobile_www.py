@@ -1589,7 +1589,7 @@ MOBILE_BRIDGE_SHIM = """<script>
               exactHeadMatch,
               hasStrongNumberProof,
               numberConflict: numberConflict && !exactCodeMatch && !exactFracMatch,
-              mechConflict,
+              mechConflict: mechConflict && !exactFracMatch && !exactCodeMatch,
               editionHintMatched,
               editionHintMissing,
               card: c
@@ -2037,8 +2037,279 @@ MOBILE_BRIDGE_SHIM = """<script>
             } catch (e) {}
           }
 
+          const nfNormFrac = v => {
+            const pp = String(v || '').split('/');
+            if (pp.length !== 2) return '';
+            const a = parseInt(String(pp[0]).replace(/[^0-9]/g, ''), 10), b = parseInt(String(pp[1]).replace(/[^0-9]/g, ''), 10);
+            return (a > 0 && b > 0) ? `${a}/${b}` : '';
+          };
+          const nfLev1 = (a, b) => {
+            if (a === b) return true;
+            if (Math.abs(a.length - b.length) > 1) return false;
+            let i = 0, j = 0, df = 0;
+            while (i < a.length && j < b.length) {
+              if (a[i] === b[j]) { i++; j++; continue; }
+              if (++df > 1) return false;
+              if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+            }
+            return df + (a.length - i) + (b.length - j) <= 1;
+          };
+          const nfReadings = [...new Set([...(Array.isArray(ocrMeta.fractionReadings) ? ocrMeta.fractionReadings : []), ...fracList].map(nfNormFrac).filter(x => x.length >= 4))];
+          // 2bis. Identification « numéro d'abord » : le numéro imprimé (199/165), le total de l'extension et son
+          // abréviation (MEW, PAF…) désignent UNE carte précise ; le nom lu par l'OCR ne sert plus qu'à vérifier.
+          // Robuste aux titres mal lus (« PikachueK », « Pvl50 ») et aux suffixes graphiques EX/VMAX non lus.
+          if (!hasExactLocal && !isManualQuery && !expectedCard) {
+            try {
+              const nfSig = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(6500) : undefined;
+              const nfGet = async url => {
+                try { const r = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: nfSig }); return r.ok ? await r.json() : null; } catch (e) { return null; }
+              };
+              const nfCompact = v => normMob(v).replace(/[^a-z0-9]/g, '');
+              const NF_MECH = new Set(['ex', 'gx', 'v', 'vmax', 'vstar', 'break', 'lv', 'niv', 'x', 'union', 'star', 'delta', 'prime', 'legend']);
+              const nfKey = nm => {
+                const toks = normMob(nm).split(/[^a-z0-9]+/).filter(Boolean);
+                while (toks.length > 1 && NF_MECH.has(toks[toks.length - 1])) toks.pop();
+                return toks.join('');
+              };
+              const nfHay = [
+                ...(Array.isArray(ocrMeta.nameLines) ? ocrMeta.nameLines : []),
+                ...(Array.isArray(ocrMeta.titleCandidates) ? ocrMeta.titleCandidates : [])
+              ].map(nfCompact).filter(x => x.length >= 3);
+              const nfFuzzyHas = (hay, key) => {
+                if (!key || key.length < 3) return false;
+                if (hay.includes(key)) return true;
+                const k = key.length > 12 ? key.slice(0, 12) : key;
+                if (k !== key && hay.includes(k)) return true;
+                if (k.length < 5) return false;
+                for (let L = k.length - 1; L <= k.length + 1; L++) {
+                  for (let i = 0; i + L <= hay.length; i++) {
+                    if (editDistLe1(hay.slice(i, i + L), k)) return true;
+                  }
+                }
+                return false;
+              };
+              const nfNameOk = nm => { const k = nfKey(nm); return nfHay.some(h => nfFuzzyHas(h, k)); };
+              const nfLang = detLang === 'jp' ? 'ja' : (['fr', 'en', 'es', 'de', 'it', 'pt'].includes(detLang) ? detLang : 'fr');
+              let nfFound = false;
+              const nfPush = (card, proof) => {
+                nfFound = true;
+                const key = `${card.tcg}|${normMob(card.full_name)}|${normMob(card.card_num)}`;
+                seenMob.add(key);
+                onlineEvaluated.push({
+                  score: 400 + proof, nameValid: true, exactCodeMatch: false, exactFracMatch: true, exactHeadMatch: true,
+                  hasStrongNumberProof: true, numberConflict: false, mechConflict: false,
+                  editionHintMatched: false, editionHintMissing: false, numberFirst: true, card
+                });
+              };
+              const nfDexCard = async (d, lg) => {
+                let cm = (d.pricing && d.pricing.cardmarket) || null;
+                if ((!cm || (!cm.trend && !cm.avg7 && !cm['trend-holo'])) && lg !== 'en') {
+                  const dEn = await nfGet(`https://api.tcgdex.net/v2/en/cards/${encodeURIComponent(d.id)}`);
+                  if (dEn && dEn.pricing && dEn.pricing.cardmarket) cm = dEn.pricing.cardmarket;
+                }
+                let eur = 0;
+                if (cm) {
+                  const cand = detFinish === 'reverse'
+                    ? (cm['reverse-holo'] || cm['avg7-reverse-holo'] || cm.trend)
+                    : (cm.trend || cm.avg7 || cm['trend-holo'] || cm['avg7-holo'] || cm.avg30);
+                  if (Number(cand) > 0) eur = Math.round(Number(cand) * 100) / 100;
+                }
+                const tot = d.set && d.set.cardCount ? (d.set.cardCount.official || d.set.cardCount.total || '') : '';
+                const loc = String(d.localId || '');
+                return {
+                  id: 'dex:' + lg + ':' + d.id, tcg: 'Pokemon', full_name: d.name || d.id,
+                  set_name: (d.set && d.set.name) || '', card_num: (loc && tot && /^[0-9]+$/.test(loc)) ? `${loc}/${tot}` : loc,
+                  rarity: d.rarity || 'Standard', language: lg === 'ja' ? 'jp' : lg, finish: detFinish, product_kind: 'card',
+                  img: d.image ? d.image + '/high.webp' : '', image_url: d.image ? d.image + '/high.webp' : '',
+                  remote_id: d.id, provider: 'tcgdex',
+                  price: eur > 0 ? eur : null, effective_price: eur > 0 ? eur : null, source: eur > 0 ? 'Cardmarket (EUR)' : ''
+                };
+              };
+              const PK = Array.isArray(window.__TCG_PK_SETS__) ? window.__TCG_PK_SETS__ : [];
+
+              // --- Pokémon : fraction imprimée + total officiel / abréviation d'extension ---
+              if (PK.length && (!detectedUniverse || detectedUniverse === 'Pokemon')) {
+                const readings = [...(Array.isArray(ocrMeta.fractionReadings) ? ocrMeta.fractionReadings : []), ...fracList];
+                const fLines = (Array.isArray(ocrMeta.fractionLines) ? ocrMeta.fractionLines : []).map(x => String(x).toUpperCase().replace(/[^A-Z0-9]/g, ''));
+                const abbrSets = PK.filter(st0 => st0.a && st0.a.length >= 3 && fLines.some(l => l.includes(st0.a)));
+                const pairs = new Map();
+                const addPair = (st0, head, pts, flag) => {
+                  if (!st0 || !head || head === 'NaN') return;
+                  if (st0.t && Number(head) > st0.t + 60) return;
+                  const k = st0.id + '|' + head;
+                  const cur = pairs.get(k) || { set: st0, head, pts: 0, abbr: false, den: false };
+                  cur.pts += pts;
+                  if (flag === 'abbr') cur.abbr = true;
+                  if (flag === 'den') cur.den = true;
+                  pairs.set(k, cur);
+                };
+                const headsSeen = [];
+                for (const rd of readings) {
+                  const parts = String(rd).split('/');
+                  const head = String(parseInt(String(parts[0]).replace(/[^0-9]/g, ''), 10));
+                  const denStr = String(parts[1] || '').replace(/[^0-9]/g, '');
+                  const den = parseInt(denStr, 10);
+                  if (!headsSeen.includes(head)) headsSeen.push(head);
+                  const exactSets = PK.filter(st0 => st0.o === den);
+                  exactSets.forEach(st0 => addPair(st0, head, 3, 'den'));
+                  if (!exactSets.length && denStr.length >= 3) {
+                    // Chiffre parasite inséré par l'OCR (« 215/2083 » pour 215/203) : essai en retirant un chiffre
+                    const tried = new Set();
+                    for (let i = 0; i < denStr.length; i++) {
+                      const dv = parseInt(denStr.slice(0, i) + denStr.slice(i + 1), 10);
+                      if (!dv || tried.has(dv)) continue;
+                      tried.add(dv);
+                      PK.filter(st0 => st0.o === dv).forEach(st0 => addPair(st0, head, 1, ''));
+                    }
+                  }
+                }
+                abbrSets.forEach(st0 => headsSeen.forEach(hd => addPair(st0, hd, 4, 'abbr')));
+                const ranked = [...pairs.values()].sort((a, b) => b.pts - a.pts).slice(0, 8);
+                const tryLangs = nfLang === 'en' ? ['en'] : [nfLang, 'en'];
+                const hits = [];
+                for (const lg of tryLangs) {
+                  const fetched = await Promise.all(ranked.map(async pr => {
+                    if (lg !== 'en' && pr.set.fr === 0) return null;
+                    const pad = pr.head.padStart(3, '0');
+                    const ids = pad === pr.head ? [pr.head] : [pad, pr.head];
+                    for (const lid of ids) {
+                      const d = await nfGet(`https://api.tcgdex.net/v2/${lg}/cards/${encodeURIComponent(pr.set.id + '-' + lid)}`);
+                      if (d && d.name) return { d, pr, lg };
+                    }
+                    return null;
+                  }));
+                  fetched.filter(Boolean).forEach(h => {
+                    const named = nfNameOk(h.d.name);
+                    if (named || (!nfHay.length && h.pr.abbr && h.pr.den)) hits.push(Object.assign(h, { named }));
+                  });
+                  if (hits.length) break;
+                }
+                hits.sort((a, b) => b.pr.pts - a.pr.pts);
+                if (hits.length && (hits.length === 1 || hits[0].pr.pts > hits[1].pr.pts || hits[0].d.id === hits[1].d.id)) {
+                  nfPush(await nfDexCard(hits[0].d, hits[0].lg), hits[0].pr.pts);
+                } else {
+                  for (const h of hits.slice(0, 4)) {
+                    const cd = await nfDexCard(h.d, h.lg);
+                    const ev = evaluateCandidate(cd);
+                    if (ev && ev.score > 0) onlineEvaluated.push(ev);
+                  }
+                }
+
+                // 2e tour : dénominateur mal lu (« 199/163 » pour 199/165) ou titre collé (« DracaufeuX ») —
+                // requête ciblée « début du nom + numéro », puis validation nom + fraction à une erreur près.
+                if (!nfFound && headsSeen.length && nfHay.length && nfReadings.length) {
+                  const prefixes = [];
+                  const srcNames = [...(Array.isArray(ocrMeta.titleCandidates) ? ocrMeta.titleCandidates : []), ...(Array.isArray(ocrMeta.nameLines) ? ocrMeta.nameLines : [])];
+                  for (const nm of srcNames) {
+                    const w0 = String(nm).split(/[^A-Za-zÀ-ÿ]+/).filter(x => x.length >= 4 && !STOP_WORDS.has(normMob(x)) && !/^(evolu|irolu|pokemon)/.test(normMob(x)))[0];
+                    if (!w0) continue;
+                    const pf = w0.slice(0, Math.min(6, w0.length));
+                    if (!prefixes.some(x => x.toLowerCase() === pf.toLowerCase())) prefixes.push(pf);
+                    if (prefixes.length >= 3) break;
+                  }
+                  const heads2 = headsSeen.slice(0, 3);
+                  for (const lg of tryLangs) {
+                    const lists = await Promise.all(prefixes.flatMap(pf => heads2.map(hd =>
+                      nfGet(`https://api.tcgdex.net/v2/${lg}/cards?pagination:itemsPerPage=12&name=${encodeURIComponent('like:' + pf)}&localId=${encodeURIComponent('like:' + hd)}`))));
+                    const stubs = [];
+                    lists.forEach(arr => (Array.isArray(arr) ? arr : []).forEach(sb => {
+                      if (sb && sb.id && heads2.includes(String(parseInt(String(sb.localId || '').replace(/[^0-9]/g, ''), 10))) && !stubs.some(x => x.id === sb.id)) stubs.push(sb);
+                    }));
+                    if (!stubs.length) continue;
+                    const details = await Promise.all(stubs.slice(0, 6).map(sb => nfGet(`https://api.tcgdex.net/v2/${lg}/cards/${encodeURIComponent(sb.id)}`)));
+                    const ok2 = [];
+                    for (const d of details) {
+                      if (!d || !d.name || !nfNameOk(d.name)) continue;
+                      const tot = d.set && d.set.cardCount ? (d.set.cardCount.official || d.set.cardCount.total || 0) : 0;
+                      const cn = nfNormFrac(`${d.localId}/${tot}`);
+                      if (cn && nfReadings.some(r => nfLev1(r, cn))) ok2.push(d);
+                    }
+                    if (ok2.length === 1) nfPush(await nfDexCard(ok2[0], lg), 2);
+                    if (ok2.length) break;
+                  }
+                }
+
+                // Promos Black Star : le code imprimé (XY124, SWSH123, SVP 044) EST l'identifiant
+                const PROMO_SETS = { SVP: 'svp', SWSH: 'swshp', SM: 'smp', XY: 'xyp', BW: 'bwp', HGSS: 'hgssp', DP: 'dpp' };
+                for (const ec of explicitCodes) {
+                  const mP = String(ec).toUpperCase().replace(/[^A-Z0-9]/g, '').match(/^(SVP|SWSH|SM|XY|BW|HGSS|DP)(?:EN|FR)?([0-9]{2,3})$/);
+                  if (!mP) continue;
+                  const sid = PROMO_SETS[mP[1]];
+                  const nRaw = String(parseInt(mP[2], 10));
+                  const lids = [mP[1] + mP[2], mP[1] + nRaw, mP[2].padStart(3, '0'), nRaw];
+                  let found = null;
+                  for (const lg of tryLangs) {
+                    for (const lid of lids) {
+                      const d = await nfGet(`https://api.tcgdex.net/v2/${lg}/cards/${sid}-${encodeURIComponent(lid)}`);
+                      if (d && d.name) { found = { d, lg }; break; }
+                    }
+                    if (found) break;
+                  }
+                  if (found && (nfNameOk(found.d.name) || !nfHay.length)) {
+                    const cd = await nfDexCard(found.d, found.lg);
+                    if (!cd.card_num || !/[A-Z]/i.test(cd.card_num)) cd.card_num = mP[1] + mP[2];
+                    nfPush(cd, 6);
+                    break;
+                  }
+                }
+              }
+
+              // --- Magic : code d'extension + numéro collector imprimés en bas à gauche (LTR · FR / R 0246) ---
+              if ((!detectedUniverse || detectedUniverse === 'MTG') && Array.isArray(ocrMeta.mtgSetCodes) && ocrMeta.mtgSetCodes.length && Array.isArray(ocrMeta.mtgCollectorNums) && ocrMeta.mtgCollectorNums.length) {
+                const sfLang = ['fr', 'es', 'de', 'it', 'pt', 'ja'].includes(nfLang) ? nfLang : '';
+                let sfHit = null;
+                for (const sc of ocrMeta.mtgSetCodes.slice(0, 2)) {
+                  for (const cn of ocrMeta.mtgCollectorNums.slice(0, 2)) {
+                    const base = `https://api.scryfall.com/cards/${encodeURIComponent(String(sc).toLowerCase())}/${encodeURIComponent(cn)}`;
+                    // Version imprimée par défaut (anglais) sauf si le titre lu correspond à la version localisée
+                    const cDef = await nfGet(base);
+                    const cLoc = (sfLang && !(cDef && cDef.name && nfHay.some(hh => hh.includes(nfCompact(String(cDef.name).split(' // ')[0]))))) ? await nfGet(base + '/' + sfLang) : null;
+                    let c = (cLoc && cLoc.object !== 'error' && cLoc.printed_name && nfNameOk(cLoc.printed_name)) ? cLoc : cDef;
+                    if (!c || c.object === 'error') c = cLoc;
+                    if (c && c.object !== 'error' && c.name && (nfNameOk(c.printed_name || '') || nfNameOk(c.name) || nfNameOk(String(c.name).split(' // ')[0]))) { sfHit = c; break; }
+                  }
+                  if (sfHit) break;
+                }
+                if (sfHit) {
+                  const faces = sfHit.card_faces || [{}];
+                  const im = sfHit.image_uris || faces[0].image_uris || {};
+                  const pr = sfHit.prices || {};
+                  const eur = parseFloat(pr.eur) || parseFloat(pr.eur_foil) || 0;
+                  nfPush({
+                    id: 'sf:' + sfHit.id, tcg: 'MTG', full_name: sfHit.printed_name || sfHit.name || '', set_name: sfHit.set_name || '',
+                    card_num: sfHit.collector_number || '', rarity: sfHit.rarity || '', language: sfHit.lang || 'en',
+                    finish: pr.eur_foil && !pr.eur ? 'foil' : 'standard', product_kind: 'card',
+                    img: im.normal || im.large || '', image_url: im.normal || im.large || '', remote_id: sfHit.id || '', provider: 'scryfall',
+                    price: eur > 0 ? eur : null, effective_price: eur > 0 ? eur : null, source: eur > 0 ? 'Scryfall / Cardmarket (EUR)' : ''
+                  }, 6);
+                }
+              }
+            } catch (e) {}
+          }
+
           // 3. Fusion & décision finale ultra-honnête (Zéro faux personnage, Zéro faux prix d'une autre édition)
           const allEvaluated = [...onlineEvaluated, ...localEvaluated].sort((a, b) => b.score - a.score);
+
+          // Départage par numéro approché : l'OCR perd ou ajoute souvent UN chiffre (« 9/11 » pour 9/111, « 99/165 » pour 199/165).
+          // Si un seul candidat au nom validé a un numéro à une erreur près d'une lecture, c'est lui.
+          if (!isManualQuery && allEvaluated.length && !(allEvaluated[0].hasStrongNumberProof && !allEvaluated[0].mechConflict)) {
+            const normFrac = nfNormFrac, lev1 = nfLev1, rdNorm = nfReadings;
+            if (rdNorm.length) {
+              const near = allEvaluated.filter(ev => {
+                const cn = normFrac(ev.card && ev.card.card_num);
+                return cn && ev.nameValid && rdNorm.some(r => lev1(r, cn));
+              });
+              const nearKeys = new Set(near.map(ev => `${normMob(ev.card.set_name)}|${normMob(ev.card.card_num)}`));
+              if (near.length && nearKeys.size === 1) {
+                near[0].hasStrongNumberProof = true;
+                near[0].mechConflict = false;
+                near[0].numberConflict = false;
+                near[0].editionHintMissing = false;
+                near[0].score += 120;
+                allEvaluated.sort((a, b) => b.score - a.score);
+              }
+            }
+          }
           const elapsedMob = Math.max(12, Math.round(performance.now() - tMob0));
 
           if (!allEvaluated.length) {
@@ -2874,6 +3145,11 @@ def build():
         snap_url = url_file.read_text(encoding='utf-8').strip()
     if snap_url.startswith('https://'):
         watch_meta_script += f'<script>window.__TCG_R2_SNAPSHOT_URL__ = {json.dumps(snap_url)};</script>\n'
+    # Index des extensions Pokémon (total officiel + abréviation imprimée) pour l'identification « numéro d'abord » du scanner
+    set_index_file = ROOT / 'mobile_store' / 'pokemon_set_index.json'
+    if set_index_file.is_file():
+        set_index_json = json.dumps(json.loads(set_index_file.read_text(encoding='utf-8')), ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+        watch_meta_script += f'<script>window.__TCG_PK_SETS__ = {set_index_json};</script>\n'
     # Injecte le shim mobile AVANT le script principal de tcg_ui.html pour éviter tout fetch('/api/...') sur Capacitor.
     if '</head>' in html:
         html = html.replace('</head>', watch_meta_script + MOBILE_BRIDGE_SHIM + '\n</head>', 1)

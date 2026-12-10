@@ -33,3 +33,6 @@ Thumbs.db
 .vscode/
 
 tools/market_cache/
+
+tools/scan_bench/bench/
+tools/scan_bench/bench_results*.json

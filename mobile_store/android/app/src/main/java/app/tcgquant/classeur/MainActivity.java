@@ -284,6 +284,8 @@ public class MainActivity extends BridgeActivity {
                             item.put("yRel", Math.round(yRel * 1000.0) / 1000.0);
                             item.put("xRel", Math.round(xRel * 1000.0) / 1000.0);
                             item.put("hRel", Math.round(hRel * 1000.0) / 1000.0);
+                            double wRel = (bb != null) ? Math.max(0.0, Math.min(1.0, (double) (bb.right - bb.left) / imgW)) : 0.0;
+                            item.put("wRel", Math.round(wRel * 1000.0) / 1000.0);
                             blocksArr.put(item);
                         }
                         for (String tok : txt.split("\\s+")) {

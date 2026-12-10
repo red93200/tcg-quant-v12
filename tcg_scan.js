@@ -2056,6 +2056,60 @@
     return {dataUrl: out, altDataUrl: altOut, source: 'camera', burstFrames: frames, sharpness: bestScore};
   }
 
+  // Photo pleine résolution du capteur (ImageCapture.takePhoto) : une frame vidéo plafonne à ~1080-1440 px, soit
+  // un numéro de collection de 8-12 px de haut — illisible. La photo (12 MP+) rend le petit texte lisible par l'OCR.
+  // Retourne null si l'API manque, si la photo n'apporte aucun gain ou en cas d'erreur (repli : frame vidéo).
+  async function grabHighResStillDataUrl() {
+    let bmp = null;
+    try {
+      const video = $('tcgScanVideo');
+      const track = (video && video.srcObject && typeof video.srcObject.getVideoTracks === 'function') ? video.srcObject.getVideoTracks()[0] : null;
+      if (!track || track.readyState !== 'live' || typeof window.ImageCapture !== 'function' || typeof window.createImageBitmap !== 'function') return null;
+      const vw = video.videoWidth || 0, vh = video.videoHeight || 0;
+      if (!vw || !vh) return null;
+      const crop = computeReticleVideoCrop(video);
+      const ic = new window.ImageCapture(track);
+      // Sans réglage explicite, takePhoto() peut rendre une vignette (240×320 constaté) : on demande la définition max
+      const photoSettings = {};
+      try {
+        const caps = await ic.getPhotoCapabilities();
+        if (caps && caps.imageWidth && caps.imageHeight && caps.imageWidth.max > 0 && caps.imageHeight.max > 0) {
+          const kMax = Math.min(1, 4200 / Math.max(caps.imageWidth.max, caps.imageHeight.max));
+          photoSettings.imageWidth = Math.round(caps.imageWidth.max * kMax);
+          photoSettings.imageHeight = Math.round(caps.imageHeight.max * kMax);
+        }
+      } catch (e) {}
+      const blob = await Promise.race([
+        ic.takePhoto(photoSettings).catch(() => ic.takePhoto()),
+        new Promise(r => setTimeout(() => r(null), 3500))
+      ]);
+      if (!blob || !blob.size) return null;
+      bmp = await window.createImageBitmap(blob);
+      // Même orientation que la vidéo et gain réel de définition, sinon repli
+      if ((bmp.width > bmp.height) !== (vw > vh) || bmp.width < vw * 1.25) return null;
+      // La vidéo est un recadrage centré de la photo (ex. 16:9 dans 4:3) : même centre optique, échelle « contenue »
+      const k = Math.min(bmp.width / vw, bmp.height / vh);
+      const offX = (bmp.width - vw * k) * 0.5, offY = (bmp.height - vh * k) * 0.5;
+      const pad = 0.06;
+      let sx = offX + (crop.sx - crop.sw * pad) * k, sy = offY + (crop.sy - crop.sh * pad) * k;
+      let sw = crop.sw * (1 + pad * 2) * k, sh = crop.sh * (1 + pad * 2) * k;
+      sx = Math.max(0, Math.round(sx)); sy = Math.max(0, Math.round(sy));
+      sw = Math.min(bmp.width - sx, Math.round(sw)); sh = Math.min(bmp.height - sy, Math.round(sh));
+      if (sw < 400 || sh < 500) return null;
+      const sc = Math.min(1, 2800 / Math.max(sw, sh));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(sw * sc); cv.height = Math.round(sh * sc);
+      cv.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+      const out = cv.toDataURL('image/jpeg', 0.9);
+      cv.width = 0; cv.height = 0;
+      return out;
+    } catch (e) {
+      return null;
+    } finally {
+      if (bmp && typeof bmp.close === 'function') { try { bmp.close(); } catch (e) {} }
+    }
+  }
+
   // Verso de carte = symétrie miroir gauche/droite quasi parfaite dans TOUS les univers
   // (émblème centré, cadre dupliqué). Le recto est asymétrique (nom en haut, stats en bas).
   // Normalisation par colonne pour neutraliser l'éclairage latéral de la photo.
@@ -2158,7 +2212,7 @@
       const n1 = m[1].toUpperCase(), n2 = m[2].toUpperCase();
       // Évite les stats ATK/DEF type 2500/2100 (>= 4 chiffres déjà exclus) ou dates
       const v1 = parseInt(n1.replace(/\D/g, ''), 10), v2 = parseInt(n2.replace(/\D/g, ''), 10);
-      if (v2 >= 10 && v2 <= 450 && v1 >= 1 && v1 <= v2 + 120) {
+      if (v2 >= 10 && v2 <= 450 && v1 >= 1 && v1 <= Math.max(v2 * 3, v2 + 150)) {
         pushUniq(fractions, `${n1}/${n2}`);
       }
     }
@@ -2194,9 +2248,29 @@
       pushUniq(promoCodes, m[1].toUpperCase().replace(/\s+/g, ' ').trim());
     }
     const bottomText = blocks.filter(b => b.zone === 'bottom').map(b => b.text).join(' ');
-    for (const m of bottomText.matchAll(/\b([A-Z0-9]{3})\s*[·•]\s*(?:EN|FR|JP|DE|ES|IT)\b/g)) {
-      pushUniq(mtgSetCodes, m[1].toUpperCase());
+    for (const m of bottomText.matchAll(/\b([A-Z0-9]{3,4})\s*[·•.\-]?\s*(?:EN|FR|JP|DE|ES|IT|PT)/g)) {
+      if (!/^\d+$/.test(m[1])) pushUniq(mtgSetCodes, m[1].toUpperCase());
     }
+    // Numero collector MTG : ligne courte du bas type 'R 0246' (souvent lu 'MO246') ou '0246'
+    const mtgCollectorNums = [];
+    for (const b of blocks.filter(b => b.zone === 'bottom')) {
+      const mC = b.text.trim().match(/^[A-Z]{0,2}\s?[O0]?(\d{3,4})(?:\s*\/\s*\d{3,4})?$/);
+      if (mC) pushUniq(mtgCollectorNums, String(parseInt(mC[1], 10)));
+    }
+    // Toutes les lectures brutes de fractions (votes multi-passes, sans filtre) + lignes porteuses (abreviation d'extension)
+    const fractionReadings = [];
+    const fractionLines = [];
+    for (const ln of lines) {
+      let hit = false;
+      for (const m of ln.matchAll(/(?:^|[^\d])(\d{1,3})\s*\/\s*(\d{2,4})(?!\d)/g)) {
+        fractionReadings.push(`${m[1]}/${m[2]}`);
+        hit = true;
+      }
+      if (hit) pushUniq(fractionLines, ln.toUpperCase());
+    }
+    const nameLines = [];
+    blocks.filter(b => b.zone === 'top').forEach(b => { if (b.text.length >= 3 && b.text.length <= 60) pushUniq(nameLines, b.text); });
+    lines.slice(0, 4).forEach(t => { if (t.length >= 3 && t.length <= 60) pushUniq(nameLines, t); });
 
     // 2. Détection multi-signaux de l'univers (12 TCG)
     const uScores = {};
@@ -2283,6 +2357,7 @@
       const folded = s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
       if (headerTrashRe.test(folded)) return '';
       if (ruleNoiseRe.test(folded)) return '';
+      if (/^(pv|hp|ps|kp|pu|pvl|pyl)[a-z]?\d*$/.test(folded.replace(/\s+/g, '')) || /^[a-z]{0,2}\d+[a-z]?\d*$/.test(folded.replace(/\s+/g, ''))) return '';
       if (!/[a-zA-ZÀ-ÿ\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]{2}/.test(s)) return '';
       if (folded.split(/\s+/).length > 6) return '';
       return s;
@@ -2338,6 +2413,10 @@
       mtgSetCodes: mtgSetCodes.slice(0, 3),
       primaryNumber,
       editionHints,
+      fractionReadings: fractionReadings.slice(0, 16),
+      fractionLines: fractionLines.slice(0, 8),
+      nameLines: nameLines.slice(0, 12),
+      mtgCollectorNums: mtgCollectorNums.slice(0, 4),
       lineCount: lines.length,
       cleanQuery: cleanQueryParts.join(' ').trim(),
       rawPreviewLines: [
@@ -2503,6 +2582,69 @@
           }
         } catch (e) {}
       }
+      if (ocrRawLines.length || window.TCGAndroidBridge) {
+        try {
+          const W0 = img.naturalWidth || w, H0 = img.naturalHeight || h;
+          // Localisation de la carte dans la photo à partir de l'emprise du texte lu à la 1re passe : une photo
+          // importée contient souvent du fond (table, main) — les bandeaux doivent suivre la carte, pas l'image.
+          const box = { x0: 0, y0: 0, x1: 1, y1: 1 };
+          if (ocrRawBlocks.length >= 4) {
+            let yT = 1, yB = 0, xL = 1, xR = 0, hasW = false;
+            for (const b of ocrRawBlocks) {
+              const hh = Number(b.hRel || 0.03), yy = Number(b.yRel ?? 0.5);
+              yT = Math.min(yT, yy - hh / 2); yB = Math.max(yB, yy + hh / 2);
+              if (Number(b.wRel) > 0) { hasW = true; xL = Math.min(xL, Number(b.xRel || 0)); xR = Math.max(xR, Number(b.xRel || 0) + Number(b.wRel)); }
+            }
+            const th = yB - yT;
+            if (th > 0.25) {
+              box.y0 = Math.max(0, yT - 0.055 * th);
+              box.y1 = Math.min(1, yB + 0.035 * th);
+              if (hasW && xR - xL > 0.2) {
+                box.x0 = Math.max(0, xL - 0.08 * (xR - xL));
+                box.x1 = Math.min(1, xR + 0.08 * (xR - xL));
+                // Garde-fou par le ratio d'une carte (63 × 88 mm) : le bas réel peut porter du petit texte non lu à la 1re passe
+                const hByRatio = ((box.x1 - box.x0) * W0 * 88 / 63) / H0;
+                if (hByRatio > (box.y1 - box.y0) && hByRatio < (box.y1 - box.y0) * 1.25) box.y1 = Math.min(1, box.y0 + hByRatio);
+              }
+              const bh0 = Math.max(0.05, box.y1 - box.y0);
+              for (const b of ocrRawBlocks) {
+                const yc = (Number(b.yRel ?? 0.5) - box.y0) / bh0;
+                b.zone = yc <= 0.24 ? 'top' : (yc >= 0.75 ? 'bottom' : (yc >= 0.46 && yc <= 0.68 ? 'mid_banner' : 'body'));
+              }
+            }
+          }
+          const bw = Math.max(0.05, box.x1 - box.x0), bh = Math.max(0.05, box.y1 - box.y0);
+          const zonePass = async (c0, c1, zone, enhance, mult) => {
+            // c0/c1 : fractions de la hauteur de CARTE (peuvent déborder légèrement : marge de sécurité)
+            const y0 = Math.max(0, box.y0 + c0 * bh), y1 = Math.min(1, box.y0 + c1 * bh);
+            const srcH = Math.max(8, Math.round((y1 - y0) * H0));
+            const srcW = Math.max(8, Math.round(bw * W0));
+            const sc = Math.max(0.5, Math.min(3, 1800 / srcW)) * (mult || 1);
+            const zc = document.createElement('canvas');
+            zc.width = Math.round(srcW * sc); zc.height = Math.round(srcH * sc);
+            const zx = zc.getContext('2d');
+            zx.imageSmoothingQuality = 'high';
+            if (enhance) zx.filter = 'grayscale(1) contrast(1.6)';
+            zx.drawImage(img, Math.round(box.x0 * W0), Math.round(y0 * H0), srcW, srcH, 0, 0, zc.width, zc.height);
+            const raw = await nativeRecognizeText(zc.toDataURL('image/jpeg', 0.95));
+            zc.width = 0; zc.height = 0;
+            if (!raw) return;
+            const zr = JSON.parse(raw);
+            if (!zr || !zr.ok || !Array.isArray(zr.lines)) return;
+            const zb = Array.isArray(zr.blocks) && zr.blocks.length ? zr.blocks : zr.lines.map(t => ({ text: t, yRel: 0.5, hRel: 0.2 }));
+            for (const b of zb) {
+              const txt = String((b && b.text) || '').trim();
+              if (!txt) continue;
+              ocrRawLines.push(txt);
+              ocrRawBlocks.push({ text: txt, zone, yRel: y0 + Number(b.yRel ?? 0.5) * (y1 - y0), xRel: Number(b.xRel || 0), hRel: Number(b.hRel ?? 0.2) * (y1 - y0) });
+            }
+          };
+          await zonePass(-0.02, 0.17, 'top', false);
+          await zonePass(0.85, 1.04, 'bottom', false);
+          await zonePass(0.85, 1.04, 'bottom', true);
+          await zonePass(0.79, 1.04, 'bottom', false, 0.67);
+        } catch (e) {}
+      }
       if (!ocrRawLines.length && typeof window.TextDetector === 'function') {
         try {
           const detector = new window.TextDetector();
@@ -2611,7 +2753,9 @@
         return;
       }
     }
-    const identified = await identifyFromImage(frameUrl, query, capSrc);
+    // Identification sur la photo pleine résolution quand elle est disponible (petit texte lisible)
+    const hiResUrl = (frameUrl && !query && capSrc === 'camera') ? await grabHighResStillDataUrl() : null;
+    const identified = await identifyFromImage(hiResUrl || frameUrl, query, capSrc);
     if (grabbed && grabbed.altDataUrl && !query && identified
         && identified.set_name === 'Archive locale') {
       notify('Première frame illisible — essai sur la frame suivante de la rafale…');
