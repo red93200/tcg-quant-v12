@@ -40,10 +40,34 @@ def norm(s):
     return re.sub(r'[^a-z0-9]+', ' ', s.lower()).strip()
 
 
+RARITY_WORDS = re.compile(
+    r'rare|foil|art|numbered|serial|borderless|extended|illustration|sp[ée]cial|ghost|starlight|'
+    r'quarter|century|surge|alt\b|full|promo|pattern|new art|holo|reverse|etched|showcase|retro|serial', re.I)
+
+
 def en_name(full):
-    """Extrait le nom anglais entre parenthèses si présent, sinon le nom tel quel."""
-    m = re.search(r'\(([^()]+)\)\s*$', str(full or ''))
-    return (m.group(1) if m else str(full or '')).strip()
+    """Extrait le nom anglais entre parenthèses si présent et non-rareté, sinon le nom de base."""
+    full = str(full or '')
+    m = re.search(r'\(([^()]+)\)\s*$', full)
+    if m and not RARITY_WORDS.search(m.group(1)):
+        return m.group(1).strip()
+    return base_name(full)
+
+
+def base_name(full):
+    """Nom nu : sans parenthèses (raretés/descriptions) ni suffixe ' - 214/167' / ' - XY123'."""
+    s = re.sub(r'\s*\([^()]*\)', '', str(full or ''))
+    s = re.sub(r'\s+-\s*(?:[A-Z]{1,5}\s*)?\d{1,4}(?:\s*/\s*\d{1,4})?\s*$', '', s)
+    return s.strip()
+
+
+def name_candidates(full):
+    """Toutes les formes de nom à essayer, de la plus précise à la plus large."""
+    out = []
+    for nm in (en_name(full), base_name(full)):
+        if nm and nm not in out:
+            out.append(nm)
+    return out
 
 
 def num_parts(card_num):
@@ -97,21 +121,19 @@ def fetch_json(url, cache_key=None, timeout=30):
 # ---------------- Pokémon via TCGdex ----------------
 
 def fetch_pokemon(card):
-    full = str(card['full_name'] or '')
-    base = re.sub(r'\s*\([^()]*\)\s*$', '', full).strip()
-    names_try = []
-    for nm in (en_name(full), base):
-        if nm and nm not in names_try:
-            names_try.append(nm)
+    names_try = name_candidates(card['full_name'])
     num_str, num_int = num_parts(card.get('card_num'))
     data = None
     for nm in names_try:
-        q = urllib.request.quote(f'name=eq:{nm}', safe='=:')
-        data, _ = fetch_json(f'https://api.tcgdex.net/v2/en/cards?{q}')
-        if isinstance(data, list) and data:
-            break
-        q2 = urllib.request.quote(f'name=like:{nm}', safe='=:')
-        data, _ = fetch_json(f'https://api.tcgdex.net/v2/en/cards?{q2}')
+        for lang in ('en', 'fr'):
+            q = urllib.request.quote(f'name=eq:{nm}', safe='=:')
+            data, _ = fetch_json(f'https://api.tcgdex.net/v2/{lang}/cards?{q}')
+            if isinstance(data, list) and data:
+                break
+            q2 = urllib.request.quote(f'name=like:{nm}', safe='=:')
+            data, _ = fetch_json(f'https://api.tcgdex.net/v2/{lang}/cards?{q2}')
+            if isinstance(data, list) and data:
+                break
         if isinstance(data, list) and data:
             break
     if not isinstance(data, list) or not data:
@@ -165,11 +187,24 @@ def fetch_mtg(card):
         if isinstance(detail, dict) and (detail.get('__http_error__') or detail.get('object') == 'error'):
             detail = None
     if detail is None:
-        q = urllib.request.quote(name_en)
-        detail, _ = fetch_json(f'https://api.scryfall.com/cards/named?exact={q}')
-        if isinstance(detail, dict) and (detail.get('__http_error__') or detail.get('object') == 'error'):
-            q = urllib.request.quote(name_en)
+        for nm in name_candidates(card['full_name']):
+            q = urllib.request.quote(nm)
+            detail, _ = fetch_json(f'https://api.scryfall.com/cards/named?exact={q}')
+            if isinstance(detail, dict) and not detail.get('__http_error__') and detail.get('object') != 'error':
+                break
             detail, _ = fetch_json(f'https://api.scryfall.com/cards/named?fuzzy={q}')
+            if isinstance(detail, dict) and not detail.get('__http_error__') and detail.get('object') != 'error':
+                break
+            detail = None
+    # Variantes (extended art / surge foil…) : même nom, autre numéro collector — chercher toutes les impressions
+    if detail is not None and num_int is not None and str(detail.get('collector_number')) != str(num_int):
+        nm0 = base_name(card['full_name'])
+        q = urllib.request.quote(f'!"{nm0}"')
+        res, _ = fetch_json(f'https://api.scryfall.com/cards/search?q={q}&unique=prints')
+        for c in (res.get('data') or []) if isinstance(res, dict) else []:
+            if str(c.get('collector_number')) == str(num_int):
+                detail = c
+                break
     if not isinstance(detail, dict) or detail.get('object') == 'error' or '__http_error__' in detail or not detail.get('prices'):
         return None, 'not_found'
     prices = detail['prices']
@@ -203,15 +238,18 @@ def fetch_mtg(card):
 # ---------------- Yu-Gi-Oh via YGOPRODeck ----------------
 
 def fetch_ygo(card):
-    name_en = en_name(card['full_name'])
-    q = urllib.request.quote(name_en)
-    data, _ = fetch_json(f'https://db.ygoprodeck.com/api/v7/cardinfo.php?name={q}')
-    cards = data.get('data') if isinstance(data, dict) else None
-    if not cards:
-        # repli fuzzy
-        q2 = urllib.request.quote(name_en)
+    cards = None
+    for nm in name_candidates(card['full_name']):
+        q = urllib.request.quote(nm)
+        data, _ = fetch_json(f'https://db.ygoprodeck.com/api/v7/cardinfo.php?name={q}')
+        cards = data.get('data') if isinstance(data, dict) else None
+        if cards:
+            break
+        q2 = urllib.request.quote(nm)
         data, _ = fetch_json(f'https://db.ygoprodeck.com/api/v7/cardinfo.php?fname={q2}')
         cards = data.get('data') if isinstance(data, dict) else None
+        if cards:
+            break
     if not cards:
         return None, 'not_found'
     c = cards[0]
@@ -225,11 +263,18 @@ def fetch_ygo(card):
         'match': f"ygoprodeck:{c.get('id')}",
         'confidence': 'name_only',
     }
-    # affine par set si le code correspond (LOB-FR001 -> LOB-EN001 / LOB-001…)
-    want = str(card.get('card_num') or '').upper().replace('FR0', 'EN0').replace('FR', 'EN')
+    # affine par set si le code correspond (BLTR-FR118 -> BLTR-EN118, suffixe numérique + préfixe set)
+    want = str(card.get('card_num') or '').upper().replace('-FR', '-EN').replace('FR0', 'EN0')
+    mw = re.match(r'([A-Z]{2,5})-[A-Z]{0,2}(\d+)', want)
+    wprefix, wnum = (mw.group(1), str(int(mw.group(2)))) if mw else (None, None)
+    set_matched = False
     for s in (c.get('card_sets') or []):
         code = str(s.get('set_code') or '').upper()
-        if want and (code == want or code.endswith(want[-4:])):
+        mc = re.match(r'([A-Z]{2,5})-[A-Z]{0,2}(\d+)', code)
+        exact = bool(want) and code == want
+        loose = bool(mc and wprefix) and mc.group(1) == wprefix and str(int(mc.group(2))) == wnum
+        if exact or loose:
+            set_matched = True
             try:
                 sp = float(s.get('set_price') or 0)
             except Exception:
@@ -237,13 +282,14 @@ def fetch_ygo(card):
             if sp > 0:
                 out['price_usd'] = round(sp, 2)  # set_price est TCGplayer USD
                 out['confidence'] = 'exact_num'
-                break
-    if cm and float(cm) > 0:
-        out['price_eur'] = round(float(cm), 2)
-    elif tp and float(tp) > 0 and 'price_usd' not in out:
-        out['price_usd'] = round(float(tp), 2)
-    if 'price_eur' not in out and 'price_usd' not in out:
-        return None, 'no_price'
+            break
+    # Impression exacte identifiée mais sans prix (0) : ne surtout pas retomber sur le prix plancher
+    if set_matched and 'price_usd' not in out:
+        return None, 'exact_printing_unpriced'
+    # YGO : le prix cardmarket/tcgplayer au niveau carte est le PLANCHER toutes impressions confondues
+    # (0,02 € pour un Blue-Eyes classique) — trompeur sans correspondance d'impression exacte.
+    if 'price_usd' not in out:
+        return None, 'ygo_floor_price_untrusted'
     return out, None
 
 
@@ -293,7 +339,11 @@ def main():
             res, err = None, f'exc:{repr(e)[:80]}'
         if res:
             price_eur = res.get('price_eur')
-            if price_eur is None and res.get('price_usd') is not None:
+            # Impression exacte identifiée : son prix précis (même en USD converti) prime sur le
+            # prix plancher multi-impressions de cardmarket_price (sinon Blue-Eyes afficherait 0,02 €).
+            if res.get('confidence') == 'exact_num' and res.get('price_usd') is not None:
+                price_eur = round(res['price_usd'] * usd_eur, 2)
+            elif price_eur is None and res.get('price_usd') is not None:
                 price_eur = round(res['price_usd'] * usd_eur, 2)
             if price_eur:
                 items.append({
@@ -322,6 +372,16 @@ def main():
             misses[card.get('full_name')] = err or 'unknown'
         if (idx + 1) % 50 == 0:
             print(f'  … {idx + 1}/{len(targets)} — {len(items)} mesurées ({time.time() - t0:.0f}s)')
+
+    # Honnêteté : une impression spéciale (Starlight/QCSR/Ghost/Extended Art…) matchée par nom seul
+    # recevrait le prix de l'impression de base — trompeur. On ne publie pas ces prix-là.
+    SPECIAL_PRINT = re.compile(
+        r'\b(starlight|ghost rare|quarter century|secret rare|surge foil|extended art|borderless|'
+        r'serial numbered|alt art|full art|illustration|sp[ée]ciale|master ball|new art)\b', re.I)
+    dropped = [it for it in items if it['confidence'] == 'name_only' and SPECIAL_PRINT.search(str(it.get('full_name') or ''))]
+    if dropped:
+        print(f"Honnêteté : {len(dropped)} prix d'impressions spéciales non publiés (impression exacte non identifiée)")
+        items = [it for it in items if not (it['confidence'] == 'name_only' and SPECIAL_PRINT.search(str(it.get('full_name') or '')))]
 
     payload = {
         'version': 'measured-v1',
