@@ -42,6 +42,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <activity android:name=".NativeCardScannerActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/Theme.AppCompat.NoActionBar" />
     </application>
 
     <!-- Permissions minimales Play Store (zéro AD_ID, zéro pistage) -->

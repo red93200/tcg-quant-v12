@@ -1,6 +1,6 @@
 {
   "version": "v12.5-store-snapshot",
-  "generated_at": "2026-12-10T09:04:09+00:00",
+  "generated_at": "2026-12-10T22:59:11+00:00",
   "price_basis": "curated_static_catalog_not_live_market",
   "prices_frozen": true,
   "mode": "store_zero_hotlink_safe",

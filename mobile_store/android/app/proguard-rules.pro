@@ -28,3 +28,12 @@
     public static int d(...);
     public static int i(...);
 }
+
+# TCG Quant - scanner natif CameraX et ponts JS
+-keep class app.tcgquant.classeur.NativeCardScannerActivity { *; }
+-keepclassmembers class app.tcgquant.classeur.MainActivity$TCGAndroidBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepclassmembers class app.tcgquant.classeur.MainActivity$PlayBillingBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}

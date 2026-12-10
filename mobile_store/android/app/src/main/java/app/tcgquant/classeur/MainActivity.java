@@ -31,7 +31,13 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.nio.charset.StandardCharsets;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -69,10 +75,48 @@ import org.json.JSONObject;
  */
 public class MainActivity extends BridgeActivity {
     private PlayBillingBridge playBillingBridge;
+    private ActivityResultLauncher<Intent> nativeScannerLauncher;
+    private volatile String pendingNativeScanCallbackId = "";
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        nativeScannerLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                final String cbId = pendingNativeScanCallbackId;
+                pendingNativeScanCallbackId = "";
+                if (cbId == null || cbId.isEmpty()) return;
+                String jsonPayload = "{\"ok\":false,\"cancelled\":true}";
+                if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+                    String path = result.getData().getStringExtra("result_file");
+                    if (path != null && !path.isEmpty()) {
+                        File f = new File(path);
+                        try (FileInputStream fis = new FileInputStream(f);
+                             ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                            byte[] buf = new byte[16384];
+                            int r;
+                            while ((r = fis.read(buf)) != -1) baos.write(buf, 0, r);
+                            jsonPayload = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+                        } catch (Exception e) {
+                            jsonPayload = "{\"ok\":false,\"error\":\"read_failed\"}";
+                        } finally {
+                            try { if (f.exists()) f.delete(); } catch (Exception ignored) {}
+                        }
+                    }
+                }
+                final String finalJson = jsonPayload;
+                runOnUiThread(() -> {
+                    WebView wv = (getBridge() != null) ? getBridge().getWebView() : null;
+                    if (wv != null) {
+                        wv.evaluateJavascript(
+                            "if(window.__tcgNativeScanResolve){window.__tcgNativeScanResolve('" + cbId + "'," + finalJson + ");}",
+                            null
+                        );
+                    }
+                });
+            }
+        );
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         View decor = getWindow().getDecorView();
         decor.setBackgroundColor(Color.parseColor("#0D1526"));
@@ -211,6 +255,51 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean hasNativeScanner() {
+            try {
+                Class<?> cls = Class.forName("app.tcgquant.classeur.NativeCardScannerActivity");
+                Intent probe = new Intent(MainActivity.this, cls);
+                return getPackageManager().resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY) != null;
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean launchNativeScanner(String optionsJson, String callbackId) {
+            final String safeId = (callbackId == null) ? "" : callbackId.replaceAll("[^A-Za-z0-9_]", "");
+            try {
+                Class<?> cls = Class.forName("app.tcgquant.classeur.NativeCardScannerActivity");
+                Intent intent = new Intent(MainActivity.this, cls);
+                if (optionsJson != null && !optionsJson.isEmpty()) {
+                    try {
+                        JSONObject opts = new JSONObject(optionsJson);
+                        if (opts.has("universe") && !opts.isNull("universe")) {
+                            intent.putExtra("universe", opts.optString("universe", ""));
+                        }
+                        if (opts.has("scanMode") && !opts.isNull("scanMode")) {
+                            intent.putExtra("scan_mode", opts.optString("scanMode", "solo"));
+                        }
+                    } catch (Exception ignored) {}
+                }
+                if (getPackageManager().resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) == null) {
+                    return false;
+                }
+                pendingNativeScanCallbackId = safeId;
+                runOnUiThread(() -> {
+                    try {
+                        nativeScannerLauncher.launch(intent);
+                    } catch (Exception e) {
+                        pendingNativeScanCallbackId = "";
+                    }
+                });
+                return true;
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public void recognizeTextRoiAsync(String dataUrl, String callbackId, String mode) {
             final String safeId = (callbackId == null) ? "" : callbackId.replaceAll("[^A-Za-z0-9_]", "");
             final String safeMode = (mode == null || mode.isEmpty()) ? "full" : mode;
@@ -219,7 +308,7 @@ public class MainActivity extends BridgeActivity {
                 if ("full".equals(safeMode)) {
                     result = runOcrPipeline(dataUrl);
                 } else {
-                    result = runSinglePassRoiOcr(dataUrl, "roi_invert".equals(safeMode), "roi_jp".equals(safeMode));
+                    result = runSmartRoiOcr(dataUrl, safeMode);
                 }
                 runOnUiThread(() -> {
                     WebView wv = (getBridge() != null) ? getBridge().getWebView() : null;
@@ -230,28 +319,123 @@ public class MainActivity extends BridgeActivity {
             });
         }
 
-        private Bitmap invertBitmapForDarkFooter(Bitmap src) {
-            Bitmap outBmp = Bitmap.createBitmap(src.getWidth(), src.getHeight(), Bitmap.Config.ARGB_8888);
-            Canvas cv = new Canvas(outBmp);
-            Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
-            ColorMatrix cm = new ColorMatrix();
-            cm.setSaturation(0f);
-            ColorMatrix inv = new ColorMatrix(new float[]{
-                -1.15f, 0, 0, 0, 265f,
-                0, -1.15f, 0, 0, 265f,
-                0, 0, -1.15f, 0, 265f,
-                0, 0, 0, 1f, 0
-            });
-            cm.postConcat(inv);
-            paint.setColorFilter(new ColorMatrixColorFilter(cm));
-            cv.drawBitmap(src, 0, 0, paint);
+        private float computeMeanLuma(Bitmap src) {
+            int w = src.getWidth(), h = src.getHeight();
+            int stepX = Math.max(1, w / 48);
+            int stepY = Math.max(1, h / 24);
+            long sum = 0;
+            int cnt = 0;
+            for (int y = 0; y < h; y += stepY) {
+                for (int x = 0; x < w; x += stepX) {
+                    int px = src.getPixel(x, y);
+                    int r = (px >> 16) & 0xFF, g = (px >> 8) & 0xFF, b = px & 0xFF;
+                    sum += (r * 77 + g * 150 + b * 29) >> 8;
+                    cnt++;
+                }
+            }
+            return cnt > 0 ? (float) sum / cnt : 128f;
+        }
+
+        /**
+         * Prétraitement adaptatif par étirement d'histogramme (percentiles 4% - 96%) + Unsharp Mask léger.
+         * Évite de brûler les cartes claires/glacées (ex: Promo Givrali) tout en faisant ressortir
+         * les polices métalliques, foil ou grises fines.
+         */
+        private Bitmap enhanceAdaptiveBitmap(Bitmap src, boolean invertPolarity) {
+            int w = src.getWidth(), h = src.getHeight();
+            int total = w * h;
+            int[] pixels = new int[total];
+            src.getPixels(pixels, 0, w, 0, 0, w, h);
+
+            int[] luma = new int[total];
+            int[] hist = new int[256];
+            for (int i = 0; i < total; i++) {
+                int p = pixels[i];
+                int r = (p >> 16) & 0xFF, g = (p >> 8) & 0xFF, b = p & 0xFF;
+                int y = (r * 77 + g * 150 + b * 29) >> 8;
+                luma[i] = y;
+                hist[y]++;
+            }
+
+            // Bornes robustes p4 et p96 pour ignorer les reflets spéculaires et les ombres extrêmes
+            int lowTarget = Math.max(1, (int) (total * 0.04));
+            int highTarget = Math.max(lowTarget + 1, (int) (total * 0.96));
+            int acc = 0, pLow = 0, pHigh = 255;
+            for (int v = 0; v < 256; v++) {
+                acc += hist[v];
+                if (acc >= lowTarget) { pLow = v; break; }
+            }
+            acc = 0;
+            for (int v = 0; v < 256; v++) {
+                acc += hist[v];
+                if (acc >= highTarget) { pHigh = v; break; }
+            }
+            int span = Math.max(24, pHigh - pLow);
+
+            int[] stretched = new int[total];
+            for (int i = 0; i < total; i++) {
+                int s = ((luma[i] - pLow) * 255) / span;
+                if (s < 0) s = 0; else if (s > 255) s = 255;
+                if (invertPolarity) s = 255 - s;
+                stretched[i] = s;
+            }
+
+            // Unsharp Mask 3x3 doux (gain 0.55) pour rendre les micro-caractères plus nets pour ML Kit
+            int[] outPx = new int[total];
+            for (int y = 0; y < h; y++) {
+                int row = y * w;
+                int yUp = (y > 0) ? (y - 1) * w : row;
+                int yDn = (y < h - 1) ? (y + 1) * w : row;
+                for (int x = 0; x < w; x++) {
+                    int xL = (x > 0) ? x - 1 : x;
+                    int xR = (x < w - 1) ? x + 1 : x;
+                    int c = stretched[row + x];
+                    int blur = (stretched[yUp + x] + stretched[yDn + x] + stretched[row + xL] + stretched[row + xR] + (c << 2)) >> 3;
+                    int sharp = c + (((c - blur) * 55) / 100);
+                    if (sharp < 0) sharp = 0; else if (sharp > 255) sharp = 255;
+                    outPx[row + x] = 0xFF000000 | (sharp << 16) | (sharp << 8) | sharp;
+                }
+            }
+
+            Bitmap outBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            outBmp.setPixels(outPx, 0, w, 0, 0, w, h);
             return outBmp;
         }
 
-        private String runSinglePassRoiOcr(String dataUrl, boolean invert, boolean useJapanese) {
+        private void appendTextBlocks(Text txtRes, int imgW, int imgH, List<String> linesList, JSONArray blocksArr, Set<String> seen) throws Exception {
+            List<Text.TextBlock> sortedBlocks = new ArrayList<>(txtRes.getTextBlocks());
+            Collections.sort(sortedBlocks, (a, b) -> {
+                int ay = (a.getBoundingBox() != null) ? a.getBoundingBox().top : 0;
+                int by = (b.getBoundingBox() != null) ? b.getBoundingBox().top : 0;
+                return Integer.compare(ay, by);
+            });
+            for (Text.TextBlock blk : sortedBlocks) {
+                for (Text.Line ln : blk.getLines()) {
+                    String txt = ln.getText() != null ? ln.getText().trim() : "";
+                    if (txt.isEmpty()) continue;
+                    if (!seen.add(txt.toLowerCase())) continue;
+                    linesList.add(txt);
+                    Rect bb = ln.getBoundingBox() != null ? ln.getBoundingBox() : blk.getBoundingBox();
+                    double yRel = (bb != null) ? Math.max(0.0, Math.min(1.0, ((bb.top + bb.bottom) * 0.5) / imgH)) : 0.5;
+                    double xRel = (bb != null) ? Math.max(0.0, Math.min(1.0, (double) bb.left / imgW)) : 0.0;
+                    double hRel = (bb != null) ? Math.max(0.0, Math.min(1.0, (double) (bb.bottom - bb.top) / imgH)) : 0.2;
+                    double wRel = (bb != null) ? Math.max(0.0, Math.min(1.0, (double) (bb.right - bb.left) / imgW)) : 0.0;
+                    JSONObject item = new JSONObject();
+                    item.put("text", txt);
+                    item.put("yRel", Math.round(yRel * 1000.0) / 1000.0);
+                    item.put("xRel", Math.round(xRel * 1000.0) / 1000.0);
+                    item.put("hRel", Math.round(hRel * 1000.0) / 1000.0);
+                    item.put("wRel", Math.round(wRel * 1000.0) / 1000.0);
+                    blocksArr.put(item);
+                }
+            }
+        }
+
+        private String runSmartRoiOcr(String dataUrl, String mode) {
             JSONObject out = new JSONObject();
             Bitmap raw = null;
-            Bitmap proc = null;
+            Bitmap proc1 = null;
+            Bitmap proc2 = null;
             try {
                 if (dataUrl == null || dataUrl.isEmpty()) {
                     out.put("ok", false);
@@ -271,44 +455,48 @@ public class MainActivity extends BridgeActivity {
                     out.put("blocks", new JSONArray());
                     return out.toString();
                 }
-                proc = invert ? invertBitmapForDarkFooter(raw) : raw;
-                final int imgW = Math.max(1, proc.getWidth());
-                final int imgH = Math.max(1, proc.getHeight());
-                TextRecognizer rec = useJapanese
+
+                final int imgW = Math.max(1, raw.getWidth());
+                final int imgH = Math.max(1, raw.getHeight());
+                boolean useJp = "roi_jp".equals(mode);
+                TextRecognizer rec = useJp
                     ? TextRecognition.getClient(new JapaneseTextRecognizerOptions.Builder().build())
                     : TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-                Text txtRes = Tasks.await(rec.process(InputImage.fromBitmap(proc, 0)), 2500, TimeUnit.MILLISECONDS);
-                List<Text.TextBlock> sortedBlocks = new ArrayList<>(txtRes.getTextBlocks());
-                Collections.sort(sortedBlocks, (a, b) -> {
-                    int ay = (a.getBoundingBox() != null) ? a.getBoundingBox().top : 0;
-                    int by = (b.getBoundingBox() != null) ? b.getBoundingBox().top : 0;
-                    return Integer.compare(ay, by);
-                });
-                JSONArray linesArr = new JSONArray();
+
+                List<String> linesList = new ArrayList<>();
                 JSONArray blocksArr = new JSONArray();
-                StringBuilder sb = new StringBuilder();
                 Set<String> seen = new HashSet<>();
-                for (Text.TextBlock blk : sortedBlocks) {
-                    for (Text.Line ln : blk.getLines()) {
-                        String txt = ln.getText() != null ? ln.getText().trim() : "";
-                        if (txt.isEmpty()) continue;
-                        if (!seen.add(txt.toLowerCase())) continue;
-                        linesArr.put(txt);
-                        if (sb.length() > 0) sb.append('\n');
-                        sb.append(txt);
-                        Rect bb = ln.getBoundingBox() != null ? ln.getBoundingBox() : blk.getBoundingBox();
-                        double yRel = (bb != null) ? Math.max(0.0, Math.min(1.0, ((bb.top + bb.bottom) * 0.5) / imgH)) : 0.5;
-                        double xRel = (bb != null) ? Math.max(0.0, Math.min(1.0, (double) bb.left / imgW)) : 0.0;
-                        double hRel = (bb != null) ? Math.max(0.0, Math.min(1.0, (double) (bb.bottom - bb.top) / imgH)) : 0.2;
-                        double wRel = (bb != null) ? Math.max(0.0, Math.min(1.0, (double) (bb.right - bb.left) / imgW)) : 0.0;
-                        JSONObject item = new JSONObject();
-                        item.put("text", txt);
-                        item.put("yRel", Math.round(yRel * 1000.0) / 1000.0);
-                        item.put("xRel", Math.round(xRel * 1000.0) / 1000.0);
-                        item.put("hRel", Math.round(hRel * 1000.0) / 1000.0);
-                        item.put("wRel", Math.round(wRel * 1000.0) / 1000.0);
-                        blocksArr.put(item);
+
+                if ("roi_invert".equals(mode)) {
+                    proc1 = enhanceAdaptiveBitmap(raw, true);
+                    Text t1 = Tasks.await(rec.process(InputImage.fromBitmap(proc1, 0)), 2500, TimeUnit.MILLISECONDS);
+                    appendTextBlocks(t1, imgW, imgH, linesList, blocksArr, seen);
+                } else if ("roi_adaptive".equals(mode)) {
+                    proc1 = enhanceAdaptiveBitmap(raw, false);
+                    Text t1 = Tasks.await(rec.process(InputImage.fromBitmap(proc1, 0)), 2500, TimeUnit.MILLISECONDS);
+                    appendTextBlocks(t1, imgW, imgH, linesList, blocksArr, seen);
+                } else if ("roi_auto_footer".equals(mode)) {
+                    // Détecte automatiquement si le pied de carte est sombre (< 102) : exécute normal + inversé si sombre
+                    float meanY = computeMeanLuma(raw);
+                    proc1 = enhanceAdaptiveBitmap(raw, meanY < 102f);
+                    Text t1 = Tasks.await(rec.process(InputImage.fromBitmap(proc1, 0)), 2400, TimeUnit.MILLISECONDS);
+                    appendTextBlocks(t1, imgW, imgH, linesList, blocksArr, seen);
+                    if (meanY < 120f || linesList.isEmpty()) {
+                        proc2 = enhanceAdaptiveBitmap(raw, !(meanY < 102f));
+                        Text t2 = Tasks.await(rec.process(InputImage.fromBitmap(proc2, 0)), 2200, TimeUnit.MILLISECONDS);
+                        appendTextBlocks(t2, imgW, imgH, linesList, blocksArr, seen);
                     }
+                } else {
+                    Text t1 = Tasks.await(rec.process(InputImage.fromBitmap(raw, 0)), 2500, TimeUnit.MILLISECONDS);
+                    appendTextBlocks(t1, imgW, imgH, linesList, blocksArr, seen);
+                }
+
+                JSONArray linesArr = new JSONArray();
+                StringBuilder sb = new StringBuilder();
+                for (String s : linesList) {
+                    linesArr.put(s);
+                    if (sb.length() > 0) sb.append('\n');
+                    sb.append(s);
                 }
                 out.put("ok", true);
                 out.put("text", sb.toString());
@@ -322,7 +510,8 @@ public class MainActivity extends BridgeActivity {
                     out.put("blocks", new JSONArray());
                 } catch (Exception ignored) {}
             } finally {
-                if (proc != null && proc != raw && !proc.isRecycled()) proc.recycle();
+                if (proc1 != null && proc1 != raw && !proc1.isRecycled()) proc1.recycle();
+                if (proc2 != null && proc2 != raw && !proc2.isRecycled()) proc2.recycle();
                 if (raw != null && !raw.isRecycled()) raw.recycle();
             }
             return out.toString();
@@ -412,7 +601,9 @@ public class MainActivity extends BridgeActivity {
                     try {
                         int topY = Math.round(imgH * 0.74f);
                         float botScale = (imgW < 900) ? 2.2f : 1.7f;
-                        botRoi = buildContrastRoi(bmp, 0, topY, imgW, imgH - topY, botScale, 1.32f, true);
+                        Bitmap rawBot = buildContrastRoi(bmp, 0, topY, imgW, imgH - topY, botScale, 1.0f, false);
+                        botRoi = enhanceAdaptiveBitmap(rawBot, computeMeanLuma(rawBot) < 95f);
+                        if (rawBot != botRoi && !rawBot.isRecycled()) rawBot.recycle();
                         Text botText = Tasks.await(latinRec.process(InputImage.fromBitmap(botRoi, 0)), 2500, TimeUnit.MILLISECONDS);
                         for (Text.TextBlock blk : botText.getTextBlocks()) {
                             for (Text.Line ln : blk.getLines()) {
@@ -443,7 +634,9 @@ public class MainActivity extends BridgeActivity {
                     try {
                         int hTop = Math.round(imgH * 0.24f);
                         float topScale = (imgW < 900) ? 1.8f : 1.35f;
-                        topRoi = buildContrastRoi(bmp, 0, 0, imgW, hTop, topScale, 1.28f, true);
+                        Bitmap rawTop = buildContrastRoi(bmp, 0, 0, imgW, hTop, topScale, 1.0f, false);
+                        topRoi = enhanceAdaptiveBitmap(rawTop, computeMeanLuma(rawTop) < 80f);
+                        if (rawTop != topRoi && !rawTop.isRecycled()) rawTop.recycle();
                         Text topText = Tasks.await(latinRec.process(InputImage.fromBitmap(topRoi, 0)), 2200, TimeUnit.MILLISECONDS);
                         for (Text.TextBlock blk : topText.getTextBlocks()) {
                             for (Text.Line ln : blk.getLines()) {

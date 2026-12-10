@@ -1473,26 +1473,44 @@ MOBILE_BRIDGE_SHIM = """<script>
           }
 
           // Table d'alias Pokémon FR <-> EN pour éviter tout rejet silencieux lors des fallbacks TCGdex EN (ex: Givrali <-> Glaceon)
-          const PK_FR_EN = {
+          const PK_FR_EN = Object.assign({
             givrali: 'glaceon', noctali: 'umbreon', mentali: 'espeon', nymphali: 'sylveon',
             phyllali: 'leafeon', aquali: 'vaporeon', voltali: 'jolteon', pyroli: 'flareon', evoli: 'eevee',
             dracaufeu: 'charizard', tortank: 'blastoise', florizarre: 'venusaur',
             salameche: 'charmander', reptincel: 'charmeleon', carapuce: 'squirtle', carabaffe: 'wartortle',
             bulbizarre: 'bulbasaur', herbizarre: 'ivysaur', ectoplasma: 'gengar', fantominus: 'gastly', spectrum: 'haunter',
-            dracolosse: 'dragonite', leviator: 'gyarados', magicarpe: 'magikarp', ronflex: 'snorlax',
+            dracolosse: 'dragonite', draco: 'dragonair', minidraco: 'dratini', leviator: 'gyarados', magicarpe: 'magikarp', ronflex: 'snorlax',
             amphinobi: 'greninja', lokhlass: 'lapras', carchacrok: 'garchomp', mimiqui: 'mimikyu',
-            sulfura: 'moltres', electhor: 'zapdos', artikodin: 'articuno', feunard: 'ninetales', arcanin: 'arcanine',
+            sulfura: 'moltres', electhor: 'zapdos', artikodin: 'articuno', feunard: 'ninetales', goupix: 'vulpix', arcanin: 'arcanine', caninos: 'growlithe',
             mackogneur: 'machamp', tyranocif: 'tyranitar', metalosse: 'metagross', drattak: 'salamence',
-            bruyverne: 'noivern', pousssacha: 'sprigatito', poussacha: 'sprigatito', chochodile: 'fuecoco', coiffeton: 'quaxly',
+            bruyverne: 'noivern', poussacha: 'sprigatito', chochodile: 'fuecoco', coiffeton: 'quaxly',
             miaouss: 'meowth', rondoudou: 'jigglypuff', psykokwak: 'psyduck', ramoloss: 'slowpoke', flagadoss: 'slowbro',
             roigada: 'slowking', cizayox: 'scizor', insecateur: 'scyther', scarhino: 'heracross',
-            démolosse: 'houndoom', demolosse: 'houndoom', corboss: 'honchkrow', dimoret: 'weavile',
+            demolosse: 'houndoom', corboss: 'honchkrow', dimoret: 'weavile', farfuret: 'sneasel',
             gallame: 'gallade', pyrax: 'volcarona', tranchodon: 'haxorus', trioxhydre: 'hydreigon',
-            zoroark: 'zoroark', lugulabre: 'chandelure', exagide: 'aegislash', lanssorien: 'dragapult',
+            lugulabre: 'chandelure', exagide: 'aegislash', lanssorien: 'dragapult',
             corvaillus: 'corviknight', flambusard: 'talonflame', miascarade: 'meowscarada', flamigator: 'skeledirge',
             palmaval: 'quaquaval', malvalame: 'ceruledge', carmadura: 'armarouge', gromago: 'gholdengo',
-            rugis_lune: 'roaring', garde_de_fer: 'iron'
-          };
+            dresseur: 'trainer', mewtwo: 'mewtwo', mew: 'mew', rayquaza: 'rayquaza', lugia: 'lugia',
+            giratina: 'giratina', dialga: 'dialga', palkia: 'palkia', arceus: 'arceus',
+            hooh: 'ho-oh', celebi: 'celebi', suicune: 'suicune', entei: 'entei', raikou: 'raikou',
+            latias: 'latias', latios: 'latios', kyogre: 'kyogre', groudon: 'groudon', jirachi: 'jirachi', deoxys: 'deoxys',
+            darkrai: 'darkrai', shaymin: 'shaymin', victini: 'victini', reshiram: 'reshiram', zekrom: 'zekrom', kyurem: 'kyurem',
+            xerneas: 'xerneas', yveltal: 'yveltal', zygarde: 'zygarde', solgaleo: 'solgaleo', lunala: 'lunala', necrozma: 'necrozma',
+            zacian: 'zacian', zamazenta: 'zamazenta', ethernatos: 'eternatus', sylveroy: 'calyrex', koraidon: 'koraidon', miraidon: 'miraidon',
+            terapagos: 'terapagos', ogerpon: 'ogerpon', pêchaminus: 'pecharunt', pechaminus: 'pecharunt',
+            lucario: 'lucario', riolu: 'riolu', absol: 'absol', milobellus: 'milotic', altaria: 'altaria',
+            libegon: 'flygon', braségali: 'blaziken', brasegali: 'blaziken', jungko: 'sceptile', laggron: 'swampert',
+            simiabraz: 'infernape', pingoleon: 'empoleon', torterra: 'torterra', etouraptor: 'staraptor', luxray: 'luxray',
+            musteflott: 'floatzel', togekiss: 'togekiss', mammochon: 'mamoswine', elekable: 'electivire', maganon: 'magmortar',
+            clamiral: 'samurott', majaspic: 'serperior', roitiflam: 'emboar', minotaupe: 'excadrill', crocorible: 'krookodile',
+            goupelin: 'delphox', blindepique: 'chesnaught', florges: 'florges', muplodocus: 'goodra',
+            archéduc: 'decidueye', archeduc: 'decidueye', felinferno: 'incineroar', oratoria: 'primarina', lougaroc: 'lycanroc',
+            pyrobut: 'cinderace', gorythmic: 'rillaboom', lezargus: 'inteleon', salarsen: 'toxtricity', angoliath: 'grimmsnarl',
+            forgella: 'tinkatuff', forgalina: 'tinkaton', superdofin: 'palafin', courrousinge: 'annihilape', scalproie: 'kingambit',
+            glaivodo: 'baxcalibur', rugitlune: 'roaring moon', gardedefer: 'iron valiant', serpenplume: 'slither wing',
+            irefoudre: 'raging bolt', feupeutre: 'gouging fire', serpenteau: 'walking wake'
+          }, (window.__TCG_PK_ALIASES__ && typeof window.__TCG_PK_ALIASES__ === 'object') ? window.__TCG_PK_ALIASES__ : {});
           const PK_EN_FR = {};
           Object.keys(PK_FR_EN).forEach(k => { PK_EN_FR[PK_FR_EN[k]] = k; });
           const wordMatchesWithAlias = (a, b) => {
@@ -2157,43 +2175,98 @@ MOBILE_BRIDGE_SHIM = """<script>
                 }
                 return false;
               };
-              // Utilitaire de corrélation visuelle 32x32 réutilisable (Pokémon Promo/Full-Art, Magic, One Piece Alt/Manga)
-              const runVisualArtMatch = async (photoDataUrl, candidatesWithImg, cropBox, minScore, minMargin) => {
+              // Descripteur visuel couleur (Luminance + RG + YB) + structure (contours) anti-reflet & multi-décalage (5 offsets + double fenêtre Full-Art)
+              const runVisualArtMatch = async (photoDataUrl, candidatesWithImg, cropBox, minScore, minMargin, altFullBox) => {
                 if (!photoDataUrl || !String(photoDataUrl).startsWith('data:image/') || !Array.isArray(candidatesWithImg) || !candidatesWithImg.length) return null;
-                const boxP = cropBox || { x: 0.08, y: 0.10, w: 0.84, h: 0.42 };
+                const boxPrimary = cropBox || { x: 0.08, y: 0.10, w: 0.84, h: 0.42 };
+                const boxes = altFullBox ? [boxPrimary, altFullBox] : [boxPrimary];
                 const loadIm = srcU => new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = srcU; });
-                const sigOf = (im, zx, zy, zw, zh) => {
-                  const cv = document.createElement('canvas'); cv.width = 32; cv.height = 32;
+                const buildDesc = (im, zx, zy, zw, zh) => {
+                  const S = 32, N = S * S;
+                  const cv = document.createElement('canvas'); cv.width = S; cv.height = S;
                   const c2 = cv.getContext('2d', { willReadFrequently: true });
-                  c2.drawImage(im, Math.round(zx), Math.round(zy), Math.max(4, Math.round(zw)), Math.max(4, Math.round(zh)), 0, 0, 32, 32);
-                  const px = c2.getImageData(0, 0, 32, 32).data;
-                  const v = new Float32Array(1024); let mm = 0;
-                  for (let i = 0; i < 1024; i++) { const g = 0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]; v[i] = g; mm += g; }
-                  mm /= 1024; let sd = 0;
-                  for (let i = 0; i < 1024; i++) { v[i] -= mm; sd += v[i] * v[i]; }
-                  sd = Math.sqrt(sd / 1024) || 1;
-                  for (let i = 0; i < 1024; i++) v[i] /= sd;
+                  c2.drawImage(im, Math.max(0, Math.round(zx)), Math.max(0, Math.round(zy)), Math.max(4, Math.round(zw)), Math.max(4, Math.round(zh)), 0, 0, S, S);
+                  const px = c2.getImageData(0, 0, S, S).data;
                   cv.width = 0; cv.height = 0;
-                  return v;
+                  const lum = new Float32Array(N), rg = new Float32Array(N), yb = new Float32Array(N), valid = new Uint8Array(N);
+                  let mL = 0, mRG = 0, mYB = 0, vCnt = 0;
+                  for (let i = 0; i < N; i++) {
+                    const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+                    const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                    lum[i] = l; rg[i] = r - g; yb[i] = 0.5 * (r + g) - b;
+                    // Masque les reflets spéculaires saturés (> 246) qui fausseraient la corrélation sur les cartes Holo/Promo
+                    if (l < 246) { valid[i] = 1; mL += l; mRG += rg[i]; mYB += yb[i]; vCnt++; }
+                  }
+                  if (vCnt < 120) return null;
+                  mL /= vCnt; mRG /= vCnt; mYB /= vCnt;
+                  const normArr = (arr, mean) => {
+                    let sd = 0;
+                    for (let i = 0; i < N; i++) if (valid[i]) { const dv = arr[i] - mean; arr[i] = dv; sd += dv * dv; } else arr[i] = 0;
+                    sd = Math.sqrt(sd / vCnt) || 1;
+                    for (let i = 0; i < N; i++) if (valid[i]) arr[i] /= sd;
+                  };
+                  normArr(lum, mL); normArr(rg, mRG); normArr(yb, mYB);
+                  // Gradient de structure (contours indépendants de la balance des blancs)
+                  const grad = new Float32Array(N);
+                  let gSum2 = 0;
+                  for (let y = 1; y < S - 1; y++) {
+                    const row = y * S;
+                    for (let x = 1; x < S - 1; x++) {
+                      const k = row + x;
+                      if (!valid[k]) continue;
+                      const gx = lum[k + 1] - lum[k - 1];
+                      const gy = lum[k + S] - lum[k - S];
+                      const mag = Math.hypot(gx, gy);
+                      grad[k] = mag; gSum2 += mag * mag;
+                    }
+                  }
+                  const gNorm = Math.sqrt(gSum2 / Math.max(1, vCnt)) || 1;
+                  for (let i = 0; i < N; i++) grad[i] /= gNorm;
+                  return { lum, rg, yb, grad, valid };
                 };
-                const corr = (a, b) => { let sc = 0; for (let i = 0; i < 1024; i++) sc += a[i] * b[i]; return sc / 1024; };
+                const simDesc = (a, b) => {
+                  if (!a || !b) return -1;
+                  let sL = 0, sRG = 0, sYB = 0, sG = 0, cnt = 0;
+                  for (let i = 0; i < 1024; i++) {
+                    if (!a.valid[i] || !b.valid[i]) continue;
+                    sL += a.lum[i] * b.lum[i];
+                    sRG += a.rg[i] * b.rg[i];
+                    sYB += a.yb[i] * b.yb[i];
+                    sG += a.grad[i] * b.grad[i];
+                    cnt++;
+                  }
+                  if (cnt < 100) return -1;
+                  return (0.42 * sL + 0.24 * sRG + 0.19 * sYB + 0.15 * sG) / cnt;
+                };
                 const photo = await loadIm(photoDataUrl);
                 const pw = photo.naturalWidth || photo.width, ph = photo.naturalHeight || photo.height;
-                const photoSig = sigOf(photo, boxP.x * pw, boxP.y * ph, boxP.w * pw, boxP.h * ph);
+                const shifts = [[0, 0], [-0.03, 0], [0.03, 0], [0, -0.03], [0, 0.03]];
+                const photoDescsByBox = boxes.map(bx => shifts.map(([dx, dy]) =>
+                  buildDesc(photo, (bx.x + dx) * pw, (bx.y + dy) * ph, bx.w * pw, bx.h * ph)
+                ).filter(Boolean));
                 const scored = [];
                 await Promise.all(candidatesWithImg.slice(0, 48).map(async cand => {
                   try {
                     const im = await loadIm(cand.imgUrl);
                     const rw = im.naturalWidth || im.width, rh = im.naturalHeight || im.height;
-                    const refBox = cand.refBox || boxP;
-                    scored.push({ cand, c: corr(photoSig, sigOf(im, refBox.x * rw, refBox.y * rh, refBox.w * rw, refBox.h * rh)) });
+                    let bestC = -1;
+                    for (let bi = 0; bi < boxes.length; bi++) {
+                      const refB = (bi === 0 && cand.refBox) ? cand.refBox : boxes[bi];
+                      const refD = buildDesc(im, refB.x * rw, refB.y * rh, refB.w * rw, refB.h * rh);
+                      if (!refD) continue;
+                      for (const pD of photoDescsByBox[bi]) {
+                        const c = simDesc(pD, refD);
+                        if (c > bestC) bestC = c;
+                      }
+                    }
+                    if (bestC > -0.5) scored.push({ cand, c: bestC });
                   } catch (e) {}
                 }));
                 scored.sort((a, b) => b.c - a.c);
-                window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'scored', top: scored.slice(0, 3).map(x => ({ id: x.cand.id || '', c: Math.round(x.c * 1000) / 1000 })) });
+                window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'scored_color', top: scored.slice(0, 3).map(x => ({ id: x.cand.id || '', c: Math.round(x.c * 1000) / 1000 })) });
                 if (!scored.length) return null;
-                if (scored.length === 1 && scored[0].c >= (minScore || 0.52)) return scored[0];
-                if (scored.length >= 2 && scored[0].c >= (minScore || 0.55) && (scored[0].c - scored[1].c) >= (minMargin || 0.10)) return scored[0];
+                if (scored.length === 1 && scored[0].c >= (minScore || 0.48)) return scored[0];
+                if (scored.length >= 2 && scored[0].c >= (minScore || 0.50) && (scored[0].c - scored[1].c) >= (minMargin || 0.08)) return scored[0];
                 return null;
               };
               const nfLang = detLang === 'jp' ? 'ja' : (['fr', 'en', 'es', 'de', 'it', 'pt'].includes(detLang) ? detLang : 'fr');
@@ -2393,8 +2466,9 @@ MOBILE_BRIDGE_SHIM = """<script>
                         args[0],
                         promoStubs.map(sb => ({ id: sb.id, sb, imgUrl: sb.image + '/low.webp' })),
                         { x: 0.08, y: 0.10, w: 0.84, h: 0.42 },
-                        0.48,
-                        0.08
+                        0.46,
+                        0.07,
+                        { x: 0.06, y: 0.08, w: 0.88, h: 0.82 }
                       );
                       if (visPromo) {
                         const d = await nfGet(`https://api.tcgdex.net/v2/${promoLg}/cards/${encodeURIComponent(visPromo.cand.sb.id)}`);
@@ -2410,8 +2484,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                 }
 
                 // 3) Reconnaissance visuelle générale Pokémon (si numéro illisible, avec fallback EN alias)
-                const nfDistinctPrints = new Set(onlineEvaluated.map(x => String((x.card && x.card.card_num) || '')).filter(Boolean)).size;
-          if ((!nfFound || nfDistinctPrints >= 2) && args[0] && String(args[0]).startsWith('data:image/') && querySpec.idWords.length) {
+                if (!nfFound && args[0] && String(args[0]).startsWith('data:image/') && querySpec.idWords.length) {
                   try {
                     const vSearchFr = querySpec.idWords.slice(0, 2).join(' ');
                     const vSearchEn = toEnPokemonQuery(querySpec.idWords.slice(0, 2));
@@ -2430,8 +2503,9 @@ MOBILE_BRIDGE_SHIM = """<script>
                         args[0],
                         stubsV.map(sb => ({ id: sb.id, sb, imgUrl: sb.image + '/low.webp' })),
                         { x: 0.08, y: 0.10, w: 0.84, h: 0.42 },
-                        0.55,
-                        0.11
+                        0.52,
+                        0.09,
+                        { x: 0.06, y: 0.08, w: 0.88, h: 0.82 }
                       );
                       if (visHit) {
                         const d = await nfGet(`https://api.tcgdex.net/v2/${lgV}/cards/${encodeURIComponent(visHit.cand.sb.id)}`);
@@ -2564,6 +2638,108 @@ MOBILE_BRIDGE_SHIM = """<script>
                     }, 8);
                   }
                 }
+              }
+
+              // --- Disney Lorcana : numéro collector (ex: 42/204) + nom + arbitrage visuel Lorcast ---
+              if (!nfFound && (!detectedUniverse || detectedUniverse === 'Lorcana') && (querySpec.idWords.length || fracList.length)) {
+                const qLc = querySpec.idWords.slice(0, 3).join(' ');
+                const numLc = fracList[0] ? normNumPart(fracList[0].split('/')[0]) : '';
+                if (qLc) {
+                  const dLc = await nfGet(`https://api.lorcast.com/v0/cards/search?q=${encodeURIComponent(qLc)}`);
+                  let rowsLc = ((dLc && dLc.results) || []).filter(Boolean);
+                  if (numLc) {
+                    const exactN = rowsLc.filter(c => normNumPart(c.collector_number) === numLc);
+                    if (exactN.length) rowsLc = exactN;
+                  }
+                  let chosenLc = rowsLc.length === 1 ? rowsLc[0] : null;
+                  if (!chosenLc && rowsLc.length >= 2 && args[0] && String(args[0]).startsWith('data:image/')) {
+                    const visLc = await runVisualArtMatch(
+                      args[0],
+                      rowsLc.slice(0, 20).map(c => ({ id: c.id, cObj: c, imgUrl: (c.image_uris && c.image_uris.digital && (c.image_uris.digital.small || c.image_uris.digital.normal)) || '' })).filter(x => x.imgUrl),
+                      { x: 0.08, y: 0.08, w: 0.84, h: 0.44 },
+                      0.48,
+                      0.08,
+                      { x: 0.06, y: 0.06, w: 0.88, h: 0.84 }
+                    );
+                    if (visLc) chosenLc = visLc.cand.cObj;
+                  }
+                  if (chosenLc) {
+                    const im = (chosenLc.image_uris && chosenLc.image_uris.digital) || {};
+                    const pr = chosenLc.prices || {};
+                    const usdP = parseFloat(pr.usd) || parseFloat(pr.usd_foil) || 0;
+                    const eurP = usdP > 0 ? Math.round(usdP * 0.92 * 100) / 100 : null;
+                    nfPush({
+                      id: 'lc:' + chosenLc.id, tcg: 'Lorcana',
+                      full_name: chosenLc.version ? `${chosenLc.name} — ${chosenLc.version}` : (chosenLc.name || ''),
+                      set_name: (chosenLc.set && chosenLc.set.name) || 'Disney Lorcana',
+                      card_num: chosenLc.collector_number ? String(chosenLc.collector_number) : '',
+                      rarity: chosenLc.rarity || '', language: detLang || 'fr', finish: 'standard', product_kind: 'card',
+                      img: im.normal || im.large || '', image_url: im.normal || im.large || '',
+                      remote_id: chosenLc.id || '', provider: 'lorcast',
+                      price: eurP, effective_price: eurP, source: eurP ? 'Lorcast (converti EUR)' : ''
+                    }, 7);
+                  }
+                }
+              }
+
+              // --- Digimon : code exact BTxx-xxx / EXxx-xxx + départage visuel Parallel ---
+              if (!nfFound && (!detectedUniverse || detectedUniverse === 'Digimon')) {
+                const dgExact = explicitCodes.find(c => /^(BT|EX)\d{1,2}-\d{2,3}$/.test(c));
+                if (dgExact) {
+                  const arrDg = await nfGet(`https://digimoncard.io/api-public/search.php?card=${encodeURIComponent(dgExact)}`);
+                  const rowsDg = Array.isArray(arrDg) ? arrDg.filter(Boolean) : [];
+                  if (rowsDg.length) {
+                    const cDg = rowsDg[0];
+                    const imgDg = `https://world.digimoncard.com/images/cardlist/card/${dgExact}.png`;
+                    nfPush({
+                      id: 'dg:' + dgExact, tcg: 'Digimon', full_name: cDg.name || dgExact,
+                      set_name: cDg.series || 'Digimon Card Game', card_num: dgExact,
+                      rarity: cDg.cardrarity || '', language: 'en', finish: 'standard', product_kind: 'card',
+                      img: imgDg, image_url: imgDg, remote_id: dgExact, provider: 'digimoncard',
+                      price: null, effective_price: null, source: ''
+                    }, 8);
+                  }
+                }
+              }
+
+              // --- Star Wars: Unlimited : code exact SOR/SHD/TWI/JTL/LOF-xxx ---
+              if (!nfFound && (!detectedUniverse || detectedUniverse === 'Star Wars')) {
+                const swExact = explicitCodes.find(c => /^(SOR|SHD|TWI|JTL|LOF)-?\d{3}$/.test(c));
+                if (swExact) {
+                  const cleanSw = swExact.replace('-', '');
+                  const setSw = cleanSw.slice(0, 3), numSw = String(parseInt(cleanSw.slice(3), 10));
+                  const dSw = await nfGet(`https://api.swu-db.com/cards/${encodeURIComponent(setSw.toLowerCase())}/${encodeURIComponent(numSw)}`);
+                  if (dSw && dSw.Name) {
+                    const usdSw = parseFloat(dSw.MarketPrice) || 0;
+                    const eurSw = usdSw > 0 ? Math.round(usdSw * 0.92 * 100) / 100 : null;
+                    nfPush({
+                      id: 'swu:' + setSw + '-' + cleanSw.slice(3), tcg: 'Star Wars',
+                      full_name: dSw.Subtitle ? `${dSw.Name} — ${dSw.Subtitle}` : dSw.Name,
+                      set_name: dSw.Set || setSw, card_num: `${setSw}-${cleanSw.slice(3)}`,
+                      rarity: dSw.Rarity || '', language: detLang || 'fr', finish: 'standard', product_kind: 'card',
+                      img: dSw.FrontArt || '', image_url: dSw.FrontArt || '', remote_id: `${setSw}-${cleanSw.slice(3)}`, provider: 'swudb',
+                      price: eurSw, effective_price: eurSw, source: eurSw ? 'SWU-DB (converti EUR)' : ''
+                    }, 8);
+                  }
+                }
+              }
+
+              // --- Hook Palier C (optionnel) : Index visuel distant (Cloudflare Worker / Vectorize) si configuré ---
+              if (!nfFound && typeof window.__TCG_VISUAL_INDEX_URL__ === 'string' && window.__TCG_VISUAL_INDEX_URL__.startsWith('https://') && args[0] && String(args[0]).startsWith('data:image/')) {
+                try {
+                  const vResp = await fetch(window.__TCG_VISUAL_INDEX_URL__, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({ image: args[0], universe: detectedUniverse || null, ocr_title: primaryTitleStr || '', codes: explicitCodes }),
+                    signal: nfSig
+                  });
+                  if (vResp && vResp.ok) {
+                    const vData = await vResp.json();
+                    if (vData && vData.best && Number(vData.confidence || 0) >= 0.78) {
+                      nfPush(Object.assign({ visual_match: true, visual_score: Number(vData.confidence) }, vData.best), 9);
+                    }
+                  }
+                } catch (e) {}
               }
             } catch (e) {}
           }
@@ -3431,6 +3607,17 @@ def build():
     if set_index_file.is_file():
         set_index_json = json.dumps(json.loads(set_index_file.read_text(encoding='utf-8')), ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
         watch_meta_script += f'<script>window.__TCG_PK_SETS__ = {set_index_json};</script>\n'
+    # Dictionnaire complet optionnel des 1 025 Pokémon FR<->EN (généré via build_pokemon_aliases.py)
+    pk_alias_file = ROOT / 'mobile_store' / 'pokemon_fr_en_full.json'
+    if pk_alias_file.is_file():
+        pk_alias_json = json.dumps(json.loads(pk_alias_file.read_text(encoding='utf-8')), ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+        watch_meta_script += f'<script>window.__TCG_PK_ALIASES__ = {pk_alias_json};</script>\n'
+    # Endpoint optionnel d'index visuel Palier C (Cloudflare Worker / Vectorize)
+    vis_url_file = ROOT / 'mobile_store' / 'visual_index_url.txt'
+    if vis_url_file.is_file():
+        vis_url = vis_url_file.read_text(encoding='utf-8').strip()
+        if vis_url.startswith('https://'):
+            watch_meta_script += f'<script>window.__TCG_VISUAL_INDEX_URL__ = {json.dumps(vis_url)};</script>\n'
     # Injecte le shim mobile AVANT le script principal de tcg_ui.html pour éviter tout fetch('/api/...') sur Capacitor.
     if '</head>' in html:
         html = html.replace('</head>', watch_meta_script + MOBILE_BRIDGE_SHIM + '\n</head>', 1)

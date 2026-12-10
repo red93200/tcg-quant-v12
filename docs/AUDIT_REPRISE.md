@@ -394,3 +394,50 @@ Analyse deja menee :
   ne franchissent plus la marge. Sonde : window.__visDbg dans la webview (steps enter/stubs/scored/pushed/error).
 Mode d emploi de la reprise : lire __visDbg apres un cas --no-number de Mew ex ou Pikachu EX,
 comparer avec les valeurs de correlation de la session du matin (correct 0.99 vs 0.47 max).
+
+## 5septies. Integration package complet Scanner Pro + CameraX natif (2026-12-10, commit suivant e4729fb)
+
+Six fichiers fournis par l utilisateur (guide d integration inclus), integres avec verification :
+
+| Fichier | Role |
+|---|---|
+| `NativeCardScannerActivity.java` (NOUVEAU) | Scanner natif CameraX plein ecran : verrouillage AF materiel (FocusMeteringAction), nettete Laplacien YUV temps reel, zoom 1.65x, torche, tap-to-focus, capture recadree sur le reticule, retour via fichier cache |
+| `MainActivity.java` | Etirement percentiles 4-96% + Unsharp Mask (remplace contraste lineaire 1.58 qui brulait les cartes claires), `roi_auto_footer` (inversion auto footer sombre), pont `hasNativeScanner()`/`launchNativeScanner()` |
+| `tcg_scan.js` | Bouton `⚡ Cam Pro`, deskew homographique avant OCR, profils ROI 12 univers, selecteur univers, capture avant vibration |
+| `tcg_grading.js` | Profils gradation 12 univers (Yu-Gi-Oh 59x86mm, bordures noires MTG/Lorcana), export deskewForScan, Macro Coins zoom x2 + garde anti-flou |
+| `build_mobile_www.py` | Matching visuel couleur+structure multi-decalage (5 offsets + double fenetre Full-Art), injection auto pokemon_fr_en_full.json, resolveurs code-first 12 univers, hook Palier C `visual_index_url.txt` |
+| `build_pokemon_aliases.py` (NOUVEAU) | Genere `mobile_store/pokemon_fr_en_full.json` — 1672 alias FR/DE<->EN, ~1025 especes PokeAPI. EXECUTE avec succes |
+
+### Configuration Android appliquee (rapport demande par le guide)
+- `app/build.gradle` : CameraX 1.4.0 (camera-core, camera-camera2, camera-lifecycle, camera-view) +
+  `com.google.guava:listenablefuture:1.0` — ATTENTION : le stub `9999.0-empty-to-avoid-conflict-with-guava`
+  suggere par le guide ne fournit AUCUNE classe -> NoClassDefFound. La vraie 1.0 est necessaire car
+  rien d autre ne tire guava complet dans ce projet.
+- `AndroidManifest.xml` : activity `.NativeCardScannerActivity` (exported=false, portrait, NoActionBar),
+  permission CAMERA deja presente.
+- `proguard-rules.pro` : keep NativeCardScannerActivity + methodes @JavascriptInterface des bridges.
+- Correction compile : variable `sharp` non finale capturee dans lambda -> copie finale `sharpF`.
+
+### Mesures honnetes (banc statique, emulateur)
+- Compilation : OK. Demarrage : stable. Regression : 39/39.
+- Banc net : 15/16 (vs 16/16 batch 1). L echec = Anneau Unique MTG : HESITATION entre editions
+  (nom exact trouve), PAS un faux positif — la doctrine zero-fausse-identite est preservee.
+  Hypothese : le nouveau pretraitement adaptatif (percentiles) change legerement l OCR du footer.
+- Banc --no-number : 6/16 (vs 5/16 batch 1, vs 7/16 ancienne version) — le matching couleur+structure
+  multi-decalage ameliore d un point mais ne retrouve pas le niveau d origine. Investigation du
+  point ouvert section 5sexies toujours d actualite.
+
+### Lecture strategique
+Le banc statique NE MESURE PAS la valeur principale de ce package : le scanner natif CameraX
+(verrouillage AF materiel) ne s active que sur appareil reel via le bouton `⚡ Cam Pro` — c est
+la reponse directe au probleme de mise au point S25. Les fluctuations +/-1 carte sur banc 16
+images sont des cas limites ; le test decisif est terrain (checklist du guide, section ci-dessous).
+Verifier au prochain passage si roi_auto_footer n inverse pas a tort certains pieds de cartes.
+
+### Checklist terrain S25 (a faire par l utilisateur)
+1. Bouton `⚡ Cam Pro` visible dans le HUD scanner (confirme la detection native).
+2. Promo Givrali reconnue (code promo ou fallback visuel filtre promos).
+3. MTG bordure noire : code extension + collector lus dans Details OCR.
+4. One Piece : code OPxx-xxx lu, variantes alt-art departagees.
+5. Yu-Gi-Oh : passcode 8 chiffres lu, ratio 59x86 en gradation.
+6. Macro Coins : photo volontairement floue bloquee avant notation.

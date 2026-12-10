@@ -9,7 +9,7 @@
  */
 (function (root) {
   'use strict';
-  const VERSION = 'scan-3.1-sharp-multi';
+  const VERSION = 'scan-3.2-pro-all12';
   const STABLE_TICKS_REQUIRED = 4;
   const MIN_LIVE_SHARPNESS = 68;
   const MIN_CAPTURE_SHARPNESS = 78;
@@ -1419,6 +1419,7 @@
           <button type="button" data-scan-mode="grading_rv" class="tcg-scan-badge" style="cursor:pointer">Gradation R/V</button>
           <button type="button" id="tcgScanUnivBtn" class="tcg-scan-badge" style="cursor:pointer" title="Verrouiller un univers TCG pour optimiser le découpage OCR">🌐 Auto</button>
           <button type="button" id="tcgScanAutoToggleBtn" class="tcg-scan-badge warn" style="cursor:pointer">Auto : OFF</button>
+          <button type="button" id="tcgScanNativeProBtn" class="tcg-scan-badge ok" style="cursor:pointer" hidden title="Ouvrir la caméra native CameraX (autofocus matériel verrouillé)">⚡ Cam Pro</button>
           <button type="button" id="tcgScanTorchBtn" class="tcg-scan-badge" style="cursor:pointer" hidden title="Activer/désactiver le flash">🔦</button>
           <span class="tcg-scan-badge" id="tcgScanProTrialBadge" hidden></span>
           <button type="button" id="tcgScanGyroBtn" class="tcg-scan-badge" style="cursor:pointer">📐 Niveau</button>
@@ -1608,6 +1609,97 @@
         notify(state.lockedUniverse
           ? `Analyse spécialisée verrouillée : ${state.lockedUniverse}`
           : 'Détection d’univers automatique (12 TCG)');
+      };
+    }
+
+    const hasNativeCameraX = () => {
+      try {
+        return Boolean(window.TCGAndroidBridge && typeof window.TCGAndroidBridge.hasNativeScanner === 'function' && window.TCGAndroidBridge.hasNativeScanner());
+      } catch (e) { return false; }
+    };
+
+    const launchNativeCameraX = () => new Promise((resolve) => {
+      const b = window.TCGAndroidBridge;
+      if (!b || typeof b.launchNativeScanner !== 'function') { resolve(null); return; }
+      const cbId = 'ncam_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
+      window.__tcgNativeScanCallbacks = window.__tcgNativeScanCallbacks || {};
+      const timer = setTimeout(() => {
+        delete window.__tcgNativeScanCallbacks[cbId];
+        resolve(null);
+      }, 60000);
+      window.__tcgNativeScanCallbacks[cbId] = (payload) => {
+        clearTimeout(timer);
+        delete window.__tcgNativeScanCallbacks[cbId];
+        resolve(payload || null);
+      };
+      window.__tcgNativeScanResolve = window.__tcgNativeScanResolve || ((id, obj) => {
+        const cb = (window.__tcgNativeScanCallbacks || {})[id];
+        if (cb) cb(obj);
+      });
+      try {
+        const optsJson = JSON.stringify({
+          universe: state.lockedUniverse || '',
+          scanMode: state.scanMode || 'solo'
+        });
+        const started = b.launchNativeScanner(optsJson, cbId);
+        if (!started) {
+          clearTimeout(timer);
+          delete window.__tcgNativeScanCallbacks[cbId];
+          resolve(null);
+        }
+      } catch (e) {
+        clearTimeout(timer);
+        delete window.__tcgNativeScanCallbacks[cbId];
+        resolve(null);
+      }
+    });
+
+    state._syncNativeProBtn = () => {
+      const nb = $('tcgScanNativeProBtn');
+      if (nb) nb.hidden = !hasNativeCameraX();
+    };
+    state._launchNativeCameraX = launchNativeCameraX;
+
+    if ($('tcgScanNativeProBtn')) {
+      $('tcgScanNativeProBtn').onclick = async () => {
+        if (state.identifying || state.bursting) return;
+        stopCameraStream();
+        const res = await launchNativeCameraX();
+        if (state.open) await startCameraStream();
+        if (!res || !res.ok || !res.dataUrl) {
+          if (res && !res.cancelled) notify('Caméra Pro indisponible — mode standard actif.');
+          return;
+        }
+        if (res.universe) {
+          state.lockedUniverse = res.universe;
+          if (typeof state._syncUnivBtnUi === 'function') state._syncUnivBtnUi();
+    if (typeof state._syncNativeProBtn === 'function') state._syncNativeProBtn();
+        }
+        const query = $('tcgScanQuickInput') ? $('tcgScanQuickInput').value.trim() : '';
+        if (state.scanMode === 'grading_rv') {
+          const side = await classifyCardSide(res.dataUrl);
+          if (state.rvStep === 'front') {
+            if (side === 'back') { notify('Verso détecté — présentez d’abord le Recto.'); return; }
+            const detCard = await identifyFromImage(res.dataUrl, query, 'camerax_native', { silentSheet: true, nativeSharpness: res.sharpness });
+            state.rvFront = { dataUrl: res.dataUrl, card: detCard || state.selectedCard, scanDetails: Object.assign({}, state.lastScanDetails || {}, { capture_sharpness: res.sharpness }) };
+            state.rvStep = 'back';
+            if (typeof state._syncScanModeUi === 'function') state._syncScanModeUi();
+            notify(`✓ Recto Pro : ${state.rvFront.card?.full_name || 'Carte'} — Scannez le Verso.`);
+            return;
+          }
+          if (state.rvStep === 'back' && state.rvFront) {
+            const frontSaved = state.rvFront;
+            state.rvStep = 'front';
+            state.rvFront = null;
+            close();
+            if (window.TCGGrading && typeof window.TCGGrading.openForCard === 'function') {
+              await window.TCGGrading.openForCard(frontSaved.card, { frontImage: frontSaved.dataUrl, backImage: res.dataUrl, scanMeta: frontSaved.scanDetails });
+              if (window.TCGPro) window.TCGPro.consumeScanTrial('optical_grading');
+            }
+            return;
+          }
+        }
+        await identifyFromImage(res.dataUrl, query, 'camerax_native', { nativeSharpness: res.sharpness });
       };
     }
 
@@ -2340,82 +2432,104 @@
   //  - les codes collector / numéros de série (pied de carte y>=0.75),
   //  - l'univers détecté (codes exclusifs + copyrights éditeur + vocabulaire mécanique),
   //  - et élimine le texte long d'attaques/effets pour qu'il ne pollue JAMAIS la recherche de nom.
-  // Profils anatomiques dédiés par univers (zones réelles Titre + Identifiant + Prétraitement OCR)
+  // Profils anatomiques dédiés aux 12 univers TCG (zones réelles Titre + Identifiant + Prétraitement natif adaptatif)
   const UNIVERSE_SCAN_PROFILES = {
     Pokemon: {
       titleZones: ['top'],
       rois: [
-        { zone: 'top',    x0: 0.04, y0: 0.00, x1: 0.82, y1: 0.17, mode: 'roi', enhance: false, mult: 1.0 },
-        { zone: 'bottom', x0: 0.00, y0: 0.85, x1: 0.66, y1: 1.03, mode: 'roi', enhance: false, mult: 1.2 },
-        { zone: 'bottom', x0: 0.00, y0: 0.85, x1: 0.66, y1: 1.03, mode: 'roi', enhance: true,  mult: 1.2 },
-        { zone: 'bottom', x0: 0.36, y0: 0.85, x1: 1.00, y1: 1.03, mode: 'roi', enhance: false, mult: 1.0 }
+        { zone: 'top',    x0: 0.04, y0: 0.00, x1: 0.84, y1: 0.17, mode: 'roi_adaptive',    enhance: false, mult: 1.1 },
+        { zone: 'bottom', x0: 0.00, y0: 0.85, x1: 0.68, y1: 1.02, mode: 'roi_auto_footer', enhance: false, mult: 1.35 },
+        { zone: 'bottom', x0: 0.34, y0: 0.85, x1: 1.00, y1: 1.02, mode: 'roi_adaptive',    enhance: false, mult: 1.15 }
       ]
     },
     MTG: {
       titleZones: ['top'],
       rois: [
-        { zone: 'top',        x0: 0.03, y0: 0.02, x1: 0.84, y1: 0.14, mode: 'roi',        enhance: false, mult: 1.0 },
-        { zone: 'mid_banner', x0: 0.03, y0: 0.53, x1: 0.90, y1: 0.65, mode: 'roi',        enhance: false, mult: 1.0 },
-        // Footer Magic : texte blanc très fin sur bordure noire -> inversion blanc-sur-noir indispensable
-        { zone: 'bottom',     x0: 0.01, y0: 0.88, x1: 0.68, y1: 1.02, mode: 'roi_invert', enhance: false, mult: 1.45 },
-        { zone: 'bottom',     x0: 0.01, y0: 0.88, x1: 0.68, y1: 1.02, mode: 'roi',        enhance: false, mult: 1.35 }
+        { zone: 'top',        x0: 0.03, y0: 0.02, x1: 0.84, y1: 0.14, mode: 'roi_adaptive', enhance: false, mult: 1.1 },
+        { zone: 'mid_banner', x0: 0.03, y0: 0.53, x1: 0.90, y1: 0.65, mode: 'roi_adaptive', enhance: false, mult: 1.05 },
+        // Footer Magic : texte blanc très fin sur bordure noire -> inversion adaptative + passe normale auto
+        { zone: 'bottom',     x0: 0.01, y0: 0.88, x1: 0.70, y1: 1.02, mode: 'roi_auto_footer', enhance: false, mult: 1.55 }
       ]
     },
     'One Piece': {
       titleZones: ['lower_title', 'mid_banner', 'top'],
       rois: [
-        // Sur One Piece, le nom de la carte est en bas de carte (71% - 89%) et le code OPxx-xxx tout en bas à droite
-        { zone: 'lower_title', x0: 0.05, y0: 0.70, x1: 0.95, y1: 0.89, mode: 'roi',        enhance: false, mult: 1.1 },
-        { zone: 'bottom',      x0: 0.54, y0: 0.87, x1: 1.00, y1: 1.02, mode: 'roi',        enhance: true,  mult: 1.4 },
-        { zone: 'bottom',      x0: 0.54, y0: 0.87, x1: 1.00, y1: 1.02, mode: 'roi_invert', enhance: false, mult: 1.4 }
+        // Nom en bas (70-89 %) + code exclusif OPxx-xxx / STxx-xxx tout en bas à droite
+        { zone: 'lower_title', x0: 0.05, y0: 0.70, x1: 0.95, y1: 0.89, mode: 'roi_adaptive',    enhance: false, mult: 1.15 },
+        { zone: 'bottom',      x0: 0.52, y0: 0.87, x1: 1.00, y1: 1.02, mode: 'roi_auto_footer', enhance: false, mult: 1.5 }
       ]
     },
     'Yu-Gi-Oh!': {
       titleZones: ['top'],
       rois: [
-        { zone: 'top',      x0: 0.05, y0: 0.02, x1: 0.88, y1: 0.14, mode: 'roi', enhance: false, mult: 1.1 },
+        { zone: 'top',      x0: 0.05, y0: 0.02, x1: 0.88, y1: 0.14, mode: 'roi_adaptive', enhance: false, mult: 1.15 },
         // Code set sous l'artwork à droite (ex: LOB-FR001)
-        { zone: 'set_code', x0: 0.52, y0: 0.67, x1: 0.98, y1: 0.80, mode: 'roi', enhance: true,  mult: 1.45 },
+        { zone: 'set_code', x0: 0.50, y0: 0.67, x1: 0.98, y1: 0.80, mode: 'roi_adaptive', enhance: false, mult: 1.5 },
         // Passcode unique 8 chiffres en bas à gauche (ex: 89631139)
-        { zone: 'passcode', x0: 0.01, y0: 0.90, x1: 0.44, y1: 1.02, mode: 'roi', enhance: true,  mult: 1.55 }
+        { zone: 'passcode', x0: 0.01, y0: 0.90, x1: 0.46, y1: 1.02, mode: 'roi_auto_footer', enhance: false, mult: 1.6 }
       ]
     },
     Lorcana: {
       titleZones: ['mid_banner', 'top'],
       rois: [
-        { zone: 'mid_banner', x0: 0.04, y0: 0.48, x1: 0.84, y1: 0.67, mode: 'roi_invert', enhance: false, mult: 1.15 },
-        { zone: 'mid_banner', x0: 0.04, y0: 0.48, x1: 0.84, y1: 0.67, mode: 'roi',        enhance: false, mult: 1.15 },
-        { zone: 'bottom',     x0: 0.01, y0: 0.89, x1: 0.66, y1: 1.02, mode: 'roi_invert', enhance: false, mult: 1.4 }
+        { zone: 'mid_banner', x0: 0.04, y0: 0.48, x1: 0.86, y1: 0.67, mode: 'roi_auto_footer', enhance: false, mult: 1.2 },
+        { zone: 'bottom',     x0: 0.01, y0: 0.89, x1: 0.68, y1: 1.02, mode: 'roi_auto_footer', enhance: false, mult: 1.5 }
       ]
     },
     Digimon: {
       titleZones: ['lower_title', 'mid_banner', 'top'],
       rois: [
-        { zone: 'lower_title', x0: 0.08, y0: 0.66, x1: 0.92, y1: 0.84, mode: 'roi', enhance: false, mult: 1.1 },
-        { zone: 'bottom',      x0: 0.55, y0: 0.86, x1: 1.00, y1: 1.02, mode: 'roi', enhance: true,  mult: 1.35 }
+        { zone: 'lower_title', x0: 0.08, y0: 0.65, x1: 0.92, y1: 0.84, mode: 'roi_adaptive',    enhance: false, mult: 1.15 },
+        { zone: 'bottom',      x0: 0.52, y0: 0.85, x1: 1.00, y1: 1.02, mode: 'roi_auto_footer', enhance: false, mult: 1.45 }
       ]
     },
     'Dragon Ball': {
-      titleZones: ['mid_banner', 'lower_title', 'top'],
+      titleZones: ['lower_title', 'mid_banner', 'top'],
       rois: [
-        { zone: 'lower_title', x0: 0.06, y0: 0.72, x1: 0.94, y1: 0.90, mode: 'roi', enhance: false, mult: 1.1 },
-        { zone: 'bottom',      x0: 0.55, y0: 0.88, x1: 1.00, y1: 1.02, mode: 'roi', enhance: true,  mult: 1.4 }
+        { zone: 'lower_title', x0: 0.06, y0: 0.72, x1: 0.94, y1: 0.90, mode: 'roi_adaptive',    enhance: false, mult: 1.15 },
+        { zone: 'bottom',      x0: 0.52, y0: 0.88, x1: 1.00, y1: 1.02, mode: 'roi_auto_footer', enhance: false, mult: 1.45 }
       ]
     },
     'Star Wars': {
       titleZones: ['top'],
       rois: [
-        { zone: 'top',    x0: 0.08, y0: 0.02, x1: 0.92, y1: 0.18, mode: 'roi',        enhance: false, mult: 1.1 },
-        { zone: 'bottom', x0: 0.00, y0: 0.88, x1: 0.55, y1: 1.02, mode: 'roi_invert', enhance: false, mult: 1.4 }
+        { zone: 'top',    x0: 0.08, y0: 0.02, x1: 0.92, y1: 0.19, mode: 'roi_adaptive',    enhance: false, mult: 1.15 },
+        { zone: 'bottom', x0: 0.00, y0: 0.88, x1: 0.58, y1: 1.02, mode: 'roi_auto_footer', enhance: false, mult: 1.5 }
+      ]
+    },
+    'Flesh and Blood': {
+      titleZones: ['top'],
+      rois: [
+        { zone: 'top',    x0: 0.10, y0: 0.02, x1: 0.90, y1: 0.14, mode: 'roi_adaptive',    enhance: false, mult: 1.15 },
+        { zone: 'bottom', x0: 0.02, y0: 0.89, x1: 0.65, y1: 1.02, mode: 'roi_auto_footer', enhance: false, mult: 1.5 }
+      ]
+    },
+    Altered: {
+      titleZones: ['top', 'mid_banner'],
+      rois: [
+        { zone: 'top',    x0: 0.08, y0: 0.02, x1: 0.90, y1: 0.16, mode: 'roi_adaptive',    enhance: false, mult: 1.15 },
+        { zone: 'bottom', x0: 0.02, y0: 0.88, x1: 0.96, y1: 1.02, mode: 'roi_auto_footer', enhance: false, mult: 1.45 }
+      ]
+    },
+    MLP: {
+      titleZones: ['lower_title', 'top'],
+      rois: [
+        { zone: 'lower_title', x0: 0.06, y0: 0.70, x1: 0.94, y1: 0.90, mode: 'roi_adaptive',    enhance: false, mult: 1.15 },
+        { zone: 'bottom',      x0: 0.02, y0: 0.88, x1: 0.98, y1: 1.02, mode: 'roi_auto_footer', enhance: false, mult: 1.45 }
+      ]
+    },
+    Riftbound: {
+      titleZones: ['top', 'mid_banner'],
+      rois: [
+        { zone: 'top',    x0: 0.06, y0: 0.02, x1: 0.90, y1: 0.16, mode: 'roi_adaptive',    enhance: false, mult: 1.15 },
+        { zone: 'bottom', x0: 0.02, y0: 0.88, x1: 0.96, y1: 1.02, mode: 'roi_auto_footer', enhance: false, mult: 1.5 }
       ]
     },
     _default: {
       titleZones: ['top', 'mid_banner', 'lower_title'],
       rois: [
-        { zone: 'top',    x0: 0.00, y0: 0.00, x1: 1.00, y1: 0.18, mode: 'roi',        enhance: false, mult: 1.0 },
-        { zone: 'bottom', x0: 0.00, y0: 0.85, x1: 1.00, y1: 1.03, mode: 'roi',        enhance: false, mult: 1.1 },
-        { zone: 'bottom', x0: 0.00, y0: 0.85, x1: 1.00, y1: 1.03, mode: 'roi',        enhance: true,  mult: 1.1 },
-        { zone: 'bottom', x0: 0.00, y0: 0.88, x1: 0.68, y1: 1.03, mode: 'roi_invert', enhance: false, mult: 1.35 }
+        { zone: 'top',    x0: 0.00, y0: 0.00, x1: 1.00, y1: 0.18, mode: 'roi_adaptive',    enhance: false, mult: 1.1 },
+        { zone: 'bottom', x0: 0.00, y0: 0.85, x1: 1.00, y1: 1.02, mode: 'roi_auto_footer', enhance: false, mult: 1.35 }
       ]
     }
   };
@@ -3167,13 +3281,28 @@
       lens.classList.add('scanning');
       lens.classList.remove('identified');
     }
-    notify('Analyse OCR & optique en cours…');
+    notify('Redressement & analyse OCR en cours…');
 
-    const clientHints = dataUrl ? await inspectImageClientHints(dataUrl) : { isFullArtVisual: false, clientOcrText: '', clientLang: null, clientVariant: null, forensics: { hasImage: false, stdL: 42, meanSat: 34, blackInkPct: 6.5, glarePct: 1.8, edgeSharpness: 28, aspectOk: true } };
+    // Redressement homographique automatique avant OCR & matching visuel (si la carte est inclinée ou entourée de table)
+    let analysisUrl = dataUrl;
+    let wasDeskewed = false;
+    if (dataUrl && !opts.skipDeskew && window.TCGGrading && typeof window.TCGGrading.deskewForScan === 'function') {
+      try {
+        const dk = await window.TCGGrading.deskewForScan(dataUrl, state.lockedUniverse || 'Pokemon');
+        if (dk && dk.deskewed && dk.dataUrl) {
+          analysisUrl = dk.dataUrl;
+          wasDeskewed = true;
+        }
+      } catch (e) {}
+    }
+
+    const clientHints = analysisUrl ? await inspectImageClientHints(analysisUrl) : { isFullArtVisual: false, clientOcrText: '', clientLang: null, clientVariant: null, forensics: { hasImage: false, stdL: 42, meanSat: 34, blackInkPct: 6.5, glarePct: 1.8, edgeSharpness: 28, aspectOk: true } };
     let candidates = [];
     let best = null;
     let scanDetails = {
-      capture_mode: state.lastCaptureSource === 'camera' ? 'Caméra guidée' : (dataUrl ? 'Photo importée' : 'Recherche rapide'),
+      capture_mode: state.lastCaptureSource === 'camerax_native' ? 'Caméra Pro (CameraX)' : (state.lastCaptureSource === 'camera' ? 'Caméra guidée' : (dataUrl ? 'Photo importée' : 'Recherche rapide')),
+      deskewed: wasDeskewed,
+      capture_sharpness: (opts && opts.nativeSharpness != null) ? Number(opts.nativeSharpness) : (state.lastSharpness || null),
       tilt_deg: state.gyroActive ? state.gyroTiltDeg : null,
       method: 'Identification directe',
       ocr_lines: [],
@@ -3202,7 +3331,7 @@
       if (dataUrl || q) {
         try {
           const ocrMeta = Object.assign({}, structOcr || {}, { manualQuery: hasManualQuery, lockedUniverse: state.lockedUniverse || null });
-          const res = await callApi('auto_identify_card', dataUrl || '', q, null, ocrMeta);
+          const res = await callApi('auto_identify_card', analysisUrl || dataUrl || '', q, null, ocrMeta);
           if (res) {
             if (Array.isArray(res.candidates) && res.candidates.length) candidates = res.candidates;
             if (res.best) best = res.best;

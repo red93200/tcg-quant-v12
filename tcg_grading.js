@@ -4401,6 +4401,63 @@
     }
   };
 
+  // Redressement homographique léger pour le scanner (avant OCR & matching visuel).
+  // N'applique le warp QUE si un contour de carte fiable (>= 0.76) est détecté avec marge de table autour,
+  // afin de ne jamais rogner une carte déjà plein cadre.
+  async function deskewForScan(dataUrl, game) {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+      return { deskewed: false, dataUrl, confidence: 0 };
+    }
+    let bounded = null;
+    try {
+      const cfg = getUniverseConfig(game || 'Pokemon');
+      const cardRatio = cfg.cardRatio || RATIO;
+      bounded = await loadBoundedSource(dataUrl);
+      const sw = bounded.width, sh = bounded.height;
+      if (sw < 260 || sh < 340) return { deskewed: false, dataUrl, confidence: 0 };
+      const auto = inferQuad(bounded.canvas, cardRatio);
+      if (!auto || !Array.isArray(auto.quad) || auto.quad.length !== 4) {
+        return { deskewed: false, dataUrl, confidence: 0 };
+      }
+      // Rejette si méthode fallback plein cadre ou confiance insuffisante
+      if (auto.method === 'full_frame_crop' || Number(auto.confidence || 0) < 0.76) {
+        return { deskewed: false, dataUrl, confidence: Number(auto.confidence || 0) };
+      }
+      const xs = auto.quad.map(p => p[0]);
+      const ys = auto.quad.map(p => p[1]);
+      const qw = Math.max(...xs) - Math.min(...xs);
+      const qh = Math.max(...ys) - Math.min(...ys);
+      const areaFrac = (qw * qh) / Math.max(1, sw * sh);
+      // Si la carte remplit déjà >= 88 % du cadre, ne pas re-compresser/rogner inutilement
+      if (areaFrac >= 0.88 || areaFrac < 0.24) {
+        return { deskewed: false, dataUrl, confidence: Number(auto.confidence || 0) };
+      }
+      // Ajoute 2.5 % de marge de sécurité autour du quad détecté pour ne jamais couper le pied de carte OCR
+      const cx = (Math.min(...xs) + Math.max(...xs)) * 0.5;
+      const cy = (Math.min(...ys) + Math.max(...ys)) * 0.5;
+      const paddedQuad = auto.quad.map(([x, y]) => [
+        clamp(cx + (x - cx) * 1.03, 0, sw - 1),
+        clamp(cy + (y - cy) * 1.03, 0, sh - 1)
+      ]);
+      const warped = warp(bounded.canvas, paddedQuad, cardRatio);
+      const outUrl = warped.canvas.toDataURL('image/jpeg', 0.93);
+      const outW = warped.width, outH = warped.height;
+      releaseCanvas(warped.canvas);
+      return {
+        deskewed: true,
+        dataUrl: outUrl,
+        width: outW,
+        height: outH,
+        confidence: Math.round(Number(auto.confidence || 0) * 100) / 100,
+        method: auto.method || 'homography'
+      };
+    } catch (e) {
+      return { deskewed: false, dataUrl, confidence: 0 };
+    } finally {
+      if (bounded && bounded.canvas) releaseCanvas(bounded.canvas);
+    }
+  }
+
   const apiObj = {
     version: VERSION,
     MANDATORY_BANNER,
@@ -4439,6 +4496,7 @@
     analyzeAndStoreCornerMacro,
     getCornerMacros: () => cornerMacros,
     getUniverseConfig,
+    deskewForScan,
     getCurrentReport: () => lastComputedReport,
     reset: side => { custom.front = side === 'back' ? custom.front : null; custom.back = side === 'front' ? custom.back : null; manualSubgrades = null; },
     getRaw: side => raw[side]
