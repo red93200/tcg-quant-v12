@@ -16013,11 +16013,13 @@ window.closeModernAuthModal = closeModernAuthModal;
     if (m.includes('weak-password')) return 'Mot de passe trop faible (6 caractères minimum pour la connexion en ligne).';
     if (m.includes('network')) return 'Pas de connexion réseau. Réessayez une fois en ligne.';
     if (m.includes('too-many-requests')) return 'Trop de tentatives. Patientez quelques minutes.';
+    if (m.includes('operation-not-allowed') || m.includes('configuration_not')) return 'Ce mode de connexion n’est pas encore activé côté serveur.';
+    if (m.includes('missing-handle')) return 'La connexion a réussi mais l’identité est introuvable. Réessayez.';
     return '';
   };
   // Apres une connexion Firebase reussie : lie le profil local a l identite verifiee.
-  async function fbLinkLocalProfile(uid, dispName, hint) {
-    const snap = await api('connect_profile_social', 'google', 'fb:' + String(uid || ''), dispName || 'Compte Google', true, '', true);
+  async function fbLinkLocalProfile(handle, dispName) {
+    const snap = await api('connect_profile_social', 'google', String(handle || ''), dispName || 'Compte Google', true, '', true);
     if (snap && snap.__error__) throw new Error(snap.__error__);
     data = snap;
     window.data = data;
@@ -16082,7 +16084,10 @@ window.closeModernAuthModal = closeModernAuthModal;
         try {
           const res = await Capacitor.Plugins.FirebaseAuthentication.signInWithGoogle();
           const u = (res && res.user) || {};
-          await fbLinkLocalProfile(u.uid, u.displayName || u.email || 'Compte Google', u.email || '');
+          const cred = (res && res.credential) || {};
+          const handle = cred.idToken || u.email || '';
+          if (!handle) throw new Error('missing-handle');
+          await fbLinkLocalProfile(handle, u.displayName || u.email || 'Compte Google');
           closeModernAuthModal();
           toast('Connecté avec Google : ' + (u.displayName || u.email || 'compte lié'));
         } catch (err) {
@@ -16142,18 +16147,13 @@ window.closeModernAuthModal = closeModernAuthModal;
     btn.textContent = reg ? 'Création…' : 'Connexion…';
     try {
       if (fbAuth() && ident.includes('@')) {
+        const FA = Capacitor.Plugins.FirebaseAuthentication;
+        let fbUser = null;
         try {
-          const FA = Capacitor.Plugins.FirebaseAuthentication;
           const res = reg
             ? await FA.createUserWithEmailAndPassword({ email: ident, password: secret })
             : await FA.signInWithEmailAndPassword({ email: ident, password: secret });
-          const u = (res && res.user) || {};
-          await fbLinkLocalProfile(u.uid, (reg && $('lgnName').value.trim()) || u.displayName || ident, ident);
-          ['lgnIdent', 'lgnSecret', 'lgnConfirm', 'lgnName'].forEach(id => { $(id).value = ''; });
-          $('lgnConsent').checked = false;
-          closeModernAuthModal();
-          toast(reg ? 'Compte en ligne créé. Vous êtes connecté.' : 'Vous êtes connecté.');
-          return;
+          fbUser = (res && res.user) || {};
         } catch (fbErr) {
           const fm = fbErrMsg(fbErr);
           const raw = String((fbErr && (fbErr.code || fbErr.message)) || fbErr || '').toLowerCase();
@@ -16163,6 +16163,19 @@ window.closeModernAuthModal = closeModernAuthModal;
             (raw.includes('user-not-found') || raw.includes('wrong-password') || raw.includes('invalid-credential') || raw.includes('no user'));
           if (fm && !legacyRecoverable) { showError(fm); return; }
           // Sinon (plugin non initialise, compte legacy) : repli sur le compte local.
+        }
+        if (fbUser && fbUser.uid) {
+          try {
+            await fbLinkLocalProfile(ident, (reg && $('lgnName').value.trim()) || fbUser.displayName || ident);
+          } catch (linkErr) {
+            showError('Connexion en ligne réussie, mais la liaison au profil local a échoué. Réessayez.');
+            return;
+          }
+          ['lgnIdent', 'lgnSecret', 'lgnConfirm', 'lgnName'].forEach(id => { $(id).value = ''; });
+          $('lgnConsent').checked = false;
+          closeModernAuthModal();
+          toast(reg ? 'Compte en ligne créé. Vous êtes connecté.' : 'Vous êtes connecté.');
+          return;
         }
       }
       const snap = await api('connect_profile_direct', ident, secret, reg ? $('lgnName').value.trim() : '', '◆', true, reg, reg, mode);
