@@ -624,7 +624,7 @@
               <div style="min-width:0;flex:1">
                 <input type="text" data-batch-edit-name="${idx}" value="${esc(it.full_name || 'Carte')}" style="width:100%;min-height:26px;padding:2px 6px;border-radius:6px;background:#12141C;color:#EDE6D6;border:1px solid #D9CFBA33;font-size:11.5px;font-weight:750" title="Modifier le nom reconnu">
                 <div style="font-size:10.5px;color:#B8B2A2;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-                  ${esc(it.tcg || 'Pokemon')} · #${esc(it.card_num || '—')}${px > 0 ? ` · <strong style="color:#D8A24A">${px.toFixed(2).replace('.', ',')} €</strong>` : ''}
+                  ${esc(it.tcg || 'Pokemon')} · #${esc(it.card_num || '—')}${px > 0 ? ` · <strong style="color:#D8A24A">${px.toFixed(2).replace('.', ',')} €</strong>` : ''}${it.measured ? ` <span style="color:#7FB069" title="Prix mesuré${it.measured_at ? ' le ' + String(it.measured_at).slice(0, 10) : ''} — source : ${esc(it.price_source || 'marché')}">● mesuré${it.measured_at ? ' ' + String(it.measured_at).slice(5, 10).replace('-', '/') : ''}</span>` : ''}
                 </div>
                 <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
                   <button type="button" data-batch-dec="${idx}" style="min-width:44px;min-height:44px;padding:4px 8px;border-radius:8px;background:#15171F;color:#EDE6D6;border:1px solid #D9CFBA44;font-size:15px;font-weight:800">−</button>
@@ -692,6 +692,9 @@
             it.card_num = m.card_num || it.card_num || '1';
             it.price = m.effective_price ?? m.price ?? it.price;
             it.effective_price = it.price;
+            it.measured = !!m.measured;
+            it.measured_at = m.measured_at || null;
+            it.price_source = m.price_source || '';
           }
         } catch (e) {}
         renderBatchBar();

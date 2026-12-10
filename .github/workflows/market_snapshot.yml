@@ -15,6 +15,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: tools/market_cache
+          key: market-cache-${{ github.run_id }}
+          restore-keys: market-cache-
       - name: build snapshot
         run: python -B tools/build_market_snapshot.py
       - name: publish gh-pages
