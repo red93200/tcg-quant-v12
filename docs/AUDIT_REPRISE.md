@@ -332,3 +332,22 @@ Vérifier d'abord que `assets.tcgdex.net` autorise la lecture inter-origine : si
 - Biometrie/Pass Collector : question utilisateur en suspens — la biometrie n'a de sens que pour
   proteger une session existante ; avec Firebase elle peut deverrouiller la session locale sans
   retaper le mot de passe.
+
+## 5quater. EXIGENCE UTILISATEUR — le cadre de scan doit servir ou disparaitre (2026-12-10)
+
+Constat valide par l utilisateur : le cadre/animation de la vue scan est actuellement decoratif
+pour l OCR (qui analyse toute la photo) et mal aligne avec la zone fixe de la reconnaissance visuelle.
+DECISION UTILISATEUR : pas d animation qui ne sert a rien.
+
+Travail a faire ENSEMBLE avec le chantier mise au point (meme pipeline de capture) :
+1. Mesurer la geometrie reelle du cadre visuel (proportions ecran) et de la zone fixe de la
+   reconnaissance visuelle — les ALIGNER mathematiquement.
+2. Recadrer la photo capturee sur la zone du cadre AVANT l OCR : moins de bruit, OCR plus fiable
+   et plus rapide, moins de faux textes d arriere-plan. Le cadre devient alors fonctionnel :
+   centrer la carte dedans a un effet mesurable sur l identification.
+3. Chantier mise au point associe (retour utilisateur S25, carte promo Givrali holographique
+   floue) : tap-to-focus ou AF declenche avant capture, torche optionnelle, selection de la frame
+   la plus nette (variance laplacienne), guide de distance (S25 grand capteur = zone nette fine,
+   mieux vaut 20cm + recadrage que trop pres + flou).
+4. Cas promos : verifier la numerotation serie PROMO vs schema attendu (Givrali promo).
+Test de validation : meme carte holographique en interieur, avant/apres — taux d identification.
