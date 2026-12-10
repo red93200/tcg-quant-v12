@@ -1825,6 +1825,30 @@ header{margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line
   color:var(--text);
 }
 
+/* === V12.7 AVATAR COMPTE DANS LE HEADER (acces direct connexion) === */
+.header-avatar-btn {
+  position: relative; width: 44px; height: 44px; min-width: 44px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: var(--panel); cursor: pointer; padding: 0; overflow: hidden;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.header-avatar-btn:hover { transform: scale(1.06); border-color: var(--accent); box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 30%, transparent); }
+.header-avatar-btn:active { transform: scale(.97); }
+.header-avatar-btn svg { width: 22px; height: 22px; stroke: var(--muted, #5B6B84); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.header-avatar-btn .avatar-initials {
+  display: none; width: 100%; height: 100%; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 15px; letter-spacing: .02em; color: #fff;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #7C3AED));
+}
+.header-avatar-btn.is-logged .avatar-initials { display: inline-flex; }
+.header-avatar-btn.is-logged svg { display: none; }
+.header-avatar-btn .avatar-dot {
+  position: absolute; right: 1px; bottom: 1px; width: 10px; height: 10px; border-radius: 50%;
+  background: #34D399; border: 2px solid var(--panel); display: none;
+}
+.header-avatar-btn.is-logged .avatar-dot { display: block; }
+
 /* === V12.6 CONNEXION SOCIALE MODERNE, PASSKEY 1-CLIC & PASS COLLECTOR QR === */
 .modern-auth-hub{
   background:linear-gradient(180deg,var(--panel) 0%,color-mix(in srgb,var(--panel2) 65%,var(--panel)) 100%);
@@ -3431,6 +3455,11 @@ button.primary:active{
       </button>
       <button type="button" id="headerSettingsBtn" class="header-icon-btn" title="Réglages & Sauvegardes JSON" aria-label="Réglages">
         <svg class="svg-ic"><use href="#i-settings"/></svg>
+      </button>
+      <button type="button" id="headerAccountAvatarBtn" class="header-avatar-btn" title="Compte & connexion" aria-label="Compte et connexion">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+        <span class="avatar-initials" id="headerAvatarInitials" aria-hidden="true"></span>
+        <span class="avatar-dot" aria-hidden="true"></span>
       </button>
     </div>
   </header>
@@ -7861,7 +7890,7 @@ function renderAll() {
   ` : `
     <div class="metric" style="--metric-color:var(--accent);--metric-bg:var(--cyan-soft);grid-column:1/-1">
       <div class="metric-head"><span class="small muted">Bienvenue dans votre archive</span><span class="metric-ico"><svg class="svg-ic"><use href="#i-sparkle"/></svg></span></div>
-      <strong style="font-size:16px;line-height:1.3">Scannez votre première carte pour allumer ton tableau de bord</strong>
+      <strong style="font-size:16px;line-height:1.3">Scannez votre première carte pour allumer votre tableau de bord</strong>
       <span class="small muted">Valeur, cotes, scénario +1 an et alertes se calculent automatiquement dès la première pièce.</span>
       <div class="flex wrap" style="gap:8px;margin-top:8px">
         <button type="button" class="primary small" id="metricsEmptyScanBtn"><svg class="svg-ic sm"><use href="#i-scan"/></svg> Scanner une carte</button>
@@ -15782,6 +15811,7 @@ function syncTopAccountBadge() {
   const txtNode = btn.querySelector('[data-account-label]');
   if (txtNode) txtNode.textContent = lbl;
   else btn.textContent = lbl;
+  if (typeof syncHeaderAvatar === 'function') syncHeaderAvatar();
   const activeTxt = $('tcgModernAuthActiveText');
   if (activeTxt) {
     activeTxt.textContent = prov !== 'local'
@@ -15790,8 +15820,29 @@ function syncTopAccountBadge() {
   }
 }
 
+function syncHeaderAvatar() {
+  const btn = $('headerAccountAvatarBtn');
+  if (!btn || !data) return;
+  const profiles = data.profiles || [];
+  const active = profiles.find(p => p.profile_id === data.active_profile_id) || profiles[0];
+  const prov = active && active.auth_provider ? active.auth_provider : 'local';
+  const logged = prov !== 'local';
+  btn.classList.toggle('is-logged', logged);
+  const ini = $('headerAvatarInitials');
+  if (ini && logged) {
+    const nm = String((active && active.name) || 'C').trim();
+    ini.textContent = nm.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || 'C';
+    btn.title = 'Compte : ' + nm + ' — gérer la connexion';
+    btn.setAttribute('aria-label', 'Compte de ' + nm + ', gérer la connexion');
+  } else {
+    btn.title = 'Se connecter ou créer un compte';
+    btn.setAttribute('aria-label', 'Se connecter ou créer un compte');
+  }
+}
+
 function openModernAuthModal() {
   syncTopAccountBadge();
+  syncHeaderAvatar();
   const m = $('tcgModernAuthModal');
   if (m) {
     m.hidden = false;
@@ -15808,6 +15859,10 @@ window.closeModernAuthModal = closeModernAuthModal;
 
 if ($('topAccountBtn')) {
   $('topAccountBtn').onclick = () => openModernAuthModal();
+}
+if ($('headerAccountAvatarBtn')) {
+  $('headerAccountAvatarBtn').onclick = () => openModernAuthModal();
+  syncHeaderAvatar();
 }
 
 (function initModernInnovativeAuth() {
