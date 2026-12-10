@@ -265,7 +265,7 @@ Vérifier d'abord que `assets.tcgdex.net` autorise la lecture inter-origine : si
 5. Après toute modification de `MainActivity.java`, il faut recompiler l'APK : la reconstruction du bundle ne suffit pas.
 6. Relancer `tools/build_set_index.py` à chaque nouvelle extension Pokémon, puis reconstruire.
 
-## 5ter. Firebase Authentication (commit 624d44f, 2026-12-10 — EN ATTENTE DU FICHIER google-services.json)
+## 5ter. Firebase Authentication (commits 624d44f -> e838e90 — FONCTIONNEL, projet tcg-quant-b2036)
 
 ### Etat exact
 - Plugin `@capacitor-firebase/authentication@6.3.1` installe dans `mobile_store/`, cable dans Gradle
@@ -294,7 +294,26 @@ Vérifier d'abord que `assets.tcgdex.net` autorise la lecture inter-origine : si
 2. `google-services.json` telecharge -> a copier dans `mobile_store/android/app/`.
 3. Authentication -> Sign-in method : activer "E-mail/Mot de passe" ET "Google".
 
-### Apres depot du json — procedure de verification
+### Pieges resolus (ne pas les rechercher)
+1. `rgcfaIncludeGoogle = true` OBLIGATOIRE dans `android/variables.gradle` — sinon play-services-auth
+   est compileOnly et l'app crash au demarrage (NoClassDefFoundError GoogleSignIn).
+2. `capacitor.config.json` doit contenir `plugins.FirebaseAuthentication.providers = ["google.com"]` —
+   sinon googleAuthProviderHandler n'est jamais instancie (NullPointerException au clic, silencieux cote JS).
+3. google-services.json doit contenir 2 clients OAuth (type 1 Android + type 3 Web) ; il ne les contient
+   qu'apres activation du fournisseur Google + SHA-1 enregistre + RETELECHARGEMENT du fichier.
+4. Le handle de liaison local : jeton OIDC du credential Google (iss accounts.google.com) ou e-mail
+   verifie — JAMAIS 'fb:uid' (refuse par parseGoogleTokenOrEmail du shim).
+5. Play services auth 21.x : le selecteur natif = MinuteMaidActivity (com.google.android.gms) — sa
+   presence au premier plan prouve que le flux est lance.
+
+### Verifie le 2026-12-10 sur emulateur
+- Creation + connexion e-mail/mot-de-passe Firebase reelles (projet tcg-quant-b2036), profil local lie,
+  erreurs mappees en francais, comptes de test supprimes de la console (deleteUser).
+- Clic Google : selecteur de compte natif ouvert. Non teste : completion du flux (pas de compte Google
+  sur l'emulateur) — a valider sur le S25 ou en ajoutant un compte a l'emulateur.
+
+### Apres depot du json — procedure de verification (HISTORIQUE, deja fait)
+
 1. Rebuild + install (`tools/scan_bench/rebuild_install.ps1`), relancer l'app (force-stop d'abord).
 2. `test_firebase_login.py` attendus : plugin present=true ; creation e-mail -> compte Firebase reel
    (provider devient 'google' via fbLinkLocalProfile) ; clic Google -> picker de compte (necessite un
