@@ -12181,6 +12181,28 @@ function renderVault() {
   const gFilter = window.__vaultGame || '';
   const sortMode = window.__vaultSort || 'value';
 
+  // Chips de format : classe active synchrone de l'etat reel + compteurs visibles
+  // (l'utilisateur voit ce que chaque filtre va donner avant meme de taper).
+  const fmtStripEl = $('vaultFormatStrip');
+  if (fmtStripEl) {
+    const fmtCount = { all: 0, display: 0, etb: 0, box: 0, booster: 0, acrylic: 0, unprotected: 0 };
+    allSealed.forEach(c => {
+      if (gFilter && c.tcg !== gFilter) return;
+      fmtCount.all += 1;
+      const fk = window.getSealedFormatKey(c);
+      if (fmtCount[fk] != null) fmtCount[fk] += 1;
+      if (window.hasAcrylicCase(c)) fmtCount.acrylic += 1;
+      else fmtCount.unprotected += 1;
+    });
+    fmtStripEl.querySelectorAll('[data-vfmt]').forEach(b => {
+      const bf = b.dataset.vfmt || 'all';
+      b.classList.toggle('active', bf === fmt);
+      if (!b.dataset.baseLabel) b.dataset.baseLabel = b.textContent.trim();
+      const n = fmtCount[bf] || 0;
+      b.textContent = n > 0 ? b.dataset.baseLabel + ' · ' + n : b.dataset.baseLabel;
+    });
+  }
+
   let list = allSealed.filter(c => {
     if (gFilter && c.tcg !== gFilter) return false;
     if (qRaw && smartMatchScore(`${c.tcg || ''} ${c.full_name || ''} ${c.set_name || ''} ${c.card_num || ''}`, qRaw) <= 0) return false;
@@ -12511,8 +12533,8 @@ if ($('vaultFilterTriggerBtn')) $('vaultFilterTriggerBtn').onclick = () => openM
 if ($('vaultFormatStrip')) {
   $('vaultFormatStrip').querySelectorAll('[data-vfmt]').forEach(btn => {
     btn.onclick = () => {
-      window.__vaultFmt = btn.dataset.vfmt || 'all';
-      $('vaultFormatStrip').querySelectorAll('[data-vfmt]').forEach(b => b.classList.toggle('active', b === btn));
+      const v = btn.dataset.vfmt || 'all';
+      window.__vaultFmt = (window.__vaultFmt === v && v !== 'all') ? 'all' : v;
       renderVault();
     };
   });
