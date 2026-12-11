@@ -4783,6 +4783,23 @@
     return lastComputedReport;
   }
 
+  // Garde-fou essais gratuits : une analyse optique de qualité insuffisante (flou/reflets
+  // cumulés, non calibrée) ou une fiche synthétique sans photo ne doit JAMAIS consommer
+  // un essai gratuit — l'utilisateur ne paie que pour une mesure réellement exploitable.
+  function consumeTrialIfQualityOk(report) {
+    const qualityOk = Boolean(
+      report
+      && !(report.sides && report.sides.front && report.sides.front.is_synthetic)
+      && !(report.grade && report.grade.quality && report.grade.quality.level === 'insuffisante')
+    );
+    if (qualityOk) {
+      if (window.TCGPro) window.TCGPro.consumeScanTrial('optical_grading');
+      return true;
+    }
+    notify('Qualité optique insuffisante — essai gratuit non décompté.');
+    return false;
+  }
+
   async function runStagedScan() {
     const frontInput = staged.front || raw.front;
     if (!frontInput && !getFrontRec()) {
@@ -4876,8 +4893,8 @@
         }
       }
 
-      if (window.TCGPro) window.TCGPro.consumeScanTrial('optical_grading');
       displayReport();
+      consumeTrialIfQualityOk(lastComputedReport);
       if (cardMismatchState && !cardMismatchState.acknowledgedSame) {
         notify(`⚠️ Carte différente détectée (${cardMismatchState.detected?.full_name || 'scannée'}) — analyse effectuée sur la photo, fiche attendue intacte.`);
       }
@@ -5223,6 +5240,7 @@
     setScanMeta,
     setExpectedCard: c => { expectedBinderCard = c || null; cardMismatchState = null; },
     runScan: runStagedScan,
+    consumeTrialIfQualityOk,
     resetWorkspace: resetGradingWorkspace,
     analyze,
     analyzeSide: analyze,

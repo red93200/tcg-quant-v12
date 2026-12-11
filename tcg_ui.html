@@ -4537,6 +4537,15 @@ button.primary:active{
       </button>
     </div>
 
+    <!-- DIAGNOSTIC TERRAIN : export 1-tap des erreurs JS + latences + calibration apres tests reels -->
+    <div class="panel" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+      <div style="min-width:0;flex:1">
+        <strong style="font-size:13.5px">Diagnostic terrain</strong>
+        <p class="small muted" style="margin:2px 0 0">Erreurs JS, latences p50/p95 et calibration optique — locales, rien ne quitte l'appareil.</p>
+      </div>
+      <button type="button" id="settingsDiagCopyBtn" class="ghost" style="min-height:44px;flex-shrink:0">📋 Copier diagnostic terrain</button>
+    </div>
+
     <div class="settings-grid">
       <!-- 5A. GESTION DES PROFILS & MULTI-PORTEFEUILLES -->
       <div class="panel stack" id="settingsProfilesPanel">
@@ -6728,6 +6737,27 @@ function navigate(page, opts = {}) {
 }
 document.querySelectorAll('[data-page]').forEach(b => b.onclick = () => navigate(b.dataset.page));
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => navigate(b.dataset.go));
+
+const settingsDiagCopyBtn = document.getElementById('settingsDiagCopyBtn');
+if (settingsDiagCopyBtn) settingsDiagCopyBtn.onclick = async () => {
+  let report = null;
+  try { report = (window.TCGPerf && typeof window.TCGPerf.exportDiagnosticReport === 'function') ? window.TCGPerf.exportDiagnosticReport() : null; } catch (e) {}
+  if (!report) { toast('Diagnostic indisponible — module performance non chargé.'); return; }
+  const txt = JSON.stringify(report, null, 1);
+  let copied = false;
+  try { if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') { await navigator.clipboard.writeText(txt); copied = true; } } catch (e) {}
+  if (!copied) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      copied = document.execCommand('copy');
+      ta.remove();
+    } catch (e) {}
+  }
+  if (copied) toast('Diagnostic copié — collez-le dans votre rapport de test.');
+  else { console.log('[TCG diagnostic]', txt); toast('Copie impossible — diagnostic journalisé en console.'); }
+};
 document.querySelectorAll('[data-subpage-back]').forEach(b => b.onclick = () => navigate(lastReturnPage || b.dataset.subpageBack || 'settings'));
 document.querySelectorAll('#settingsCurrencyQuickChips [data-set-currency]').forEach(ch => {
   ch.onclick = () => {

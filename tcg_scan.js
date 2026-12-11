@@ -1459,6 +1459,7 @@
           <button type="button" id="tcgScanShutterBtn" data-launch-scan="1" class="tcg-scan-shutter-btn" title="Identifier la carte" aria-label="Identifier">
             📷 Identifier
           </button>
+          <button type="button" id="tcgScanNativeProRowBtn" hidden style="min-height:48px;padding:0 14px;background:#0B3B2E;color:#A7F3D0;border:1.5px solid #34D399;border-radius:14px;font-size:14px;font-weight:850;flex-shrink:0" aria-label="Caméra Pro native" title="Caméra native CameraX — autofocus matériel verrouillé">⚡ Cam Pro</button>
           <button type="button" id="tcgScanSwitchCamBtn" style="min-height:48px;min-width:54px;background:#15171F;color:#EDE6D6;border:1px solid #D9CFBA44;border-radius:14px;font-size:17px" aria-label="Changer d’objectif" title="Changer d’objectif">
             🔄
           </button>
@@ -1657,6 +1658,14 @@
     state._syncNativeProBtn = () => {
       const nb = $('tcgScanNativeProBtn');
       if (nb) nb.hidden = !hasNativeCameraX();
+      const nbRow = $('tcgScanNativeProRowBtn');
+      if (nbRow) nbRow.hidden = !hasNativeCameraX();
+    };
+    // Le bouton de la rangée d'action délègue au même flux natif que le badge HUD.
+    const npRowBtn = $('tcgScanNativeProRowBtn');
+    if (npRowBtn) npRowBtn.onclick = () => {
+      const hb = $('tcgScanNativeProBtn');
+      if (hb && typeof hb.onclick === 'function') hb.onclick();
     };
     state._launchNativeCameraX = launchNativeCameraX;
 
@@ -1698,8 +1707,8 @@
             state.rvFront = null;
             close();
             if (window.TCGGrading && typeof window.TCGGrading.openForCard === 'function') {
-              await window.TCGGrading.openForCard(frontSaved.card, { frontImage: frontSaved.dataUrl, backImage: res.dataUrl, scanMeta: frontSaved.scanDetails });
-              if (window.TCGPro) window.TCGPro.consumeScanTrial('optical_grading');
+              const repRv1 = await window.TCGGrading.openForCard(frontSaved.card, { frontImage: frontSaved.dataUrl, backImage: res.dataUrl, scanMeta: frontSaved.scanDetails });
+              if (window.TCGGrading && typeof window.TCGGrading.consumeTrialIfQualityOk === 'function') window.TCGGrading.consumeTrialIfQualityOk(repRv1);
             }
             return;
           }
@@ -3297,8 +3306,8 @@
         state.rvFront = null;
         close();
         if (window.TCGGrading && typeof window.TCGGrading.openForCard === 'function') {
-          await window.TCGGrading.openForCard(frontSaved.card, { frontImage: frontSaved.dataUrl, backImage: frameUrl, scanMeta: frontSaved.scanDetails });
-          if (window.TCGPro) window.TCGPro.consumeScanTrial('optical_grading');
+          const repRv2 = await window.TCGGrading.openForCard(frontSaved.card, { frontImage: frontSaved.dataUrl, backImage: frameUrl, scanMeta: frontSaved.scanDetails });
+          if (window.TCGGrading && typeof window.TCGGrading.consumeTrialIfQualityOk === 'function') window.TCGGrading.consumeTrialIfQualityOk(repRv2);
         }
         return;
       }
@@ -4244,11 +4253,11 @@
       try { if (typeof window.handleBackScan === 'function') await window.handleBackScan(backFile); } catch (err) {}
       close();
       if (window.TCGGrading && typeof window.TCGGrading.openForCard === 'function') {
-        await window.TCGGrading.openForCard(sel, { frontImage: front, scanMeta: meta });
+        const repRv3 = await window.TCGGrading.openForCard(sel, { frontImage: front, scanMeta: meta });
         if (typeof window.TCGGrading.runScan === 'function') {
           await window.TCGGrading.runScan();
-        } else if (window.TCGPro) {
-          window.TCGPro.consumeScanTrial('optical_grading');
+        } else if (window.TCGGrading && typeof window.TCGGrading.consumeTrialIfQualityOk === 'function') {
+          window.TCGGrading.consumeTrialIfQualityOk(repRv3);
         }
       } else {
         await analyzeCondition(sel);
@@ -4364,7 +4373,7 @@
       }
       if (typeof window.TCGGrading.openForCard === 'function') {
         const rep = await window.TCGGrading.openForCard(targetCard, {frontImage: capturedFront, scanMeta: meta});
-        if (rep && window.TCGPro) window.TCGPro.consumeScanTrial('optical_grading');
+        if (window.TCGGrading && typeof window.TCGGrading.consumeTrialIfQualityOk === 'function') window.TCGGrading.consumeTrialIfQualityOk(rep);
         return rep;
       }
     }

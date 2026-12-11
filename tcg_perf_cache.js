@@ -442,6 +442,65 @@
     } catch (e) {}
   }
 
+  // ───────────────────────── 6. BOÎTE NOIRE TERRAIN (100 % LOCALE) ─────────────────────────
+  // Anneau des 30 dernières erreurs JS — aucune donnée ne quitte l'appareil, export manuel
+  // uniquement via le bouton « Copier diagnostic terrain » des réglages.
+  const ERROR_RING_MAX = 30;
+  const errorRing = [];
+  try {
+    const stored = root.localStorage && root.localStorage.getItem('tcg_js_errors_v1');
+    if (stored) {
+      const arr = JSON.parse(stored);
+      if (Array.isArray(arr)) arr.slice(-10).forEach(e => errorRing.push(e));
+    }
+  } catch (e) {}
+
+  function pushJsError(entry) {
+    try {
+      errorRing.push(entry);
+      if (errorRing.length > ERROR_RING_MAX) errorRing.shift();
+      if (root.localStorage) root.localStorage.setItem('tcg_js_errors_v1', JSON.stringify(errorRing.slice(-10)));
+    } catch (e) {}
+  }
+
+  if (typeof root.addEventListener === 'function') {
+    root.addEventListener('error', ev => {
+      pushJsError({
+        at: new Date().toISOString(),
+        kind: 'error',
+        message: String((ev && ev.message) || '').slice(0, 300),
+        file: String((ev && ev.filename) || '').split('/').pop().slice(0, 120),
+        line: Number((ev && ev.lineno) || 0)
+      });
+    });
+    root.addEventListener('unhandledrejection', ev => {
+      pushJsError({
+        at: new Date().toISOString(),
+        kind: 'unhandledrejection',
+        message: String((ev && ev.reason && (ev.reason.message || ev.reason)) || '').slice(0, 300),
+        file: '',
+        line: 0
+      });
+    });
+  }
+
+  function exportDiagnosticReport() {
+    let backend = '';
+    try { backend = (root.__TCG_STORE && typeof root.__TCG_STORE.backend === 'function') ? String(root.__TCG_STORE.backend()) : ''; } catch (e) {}
+    let calib = null;
+    try { calib = (root.TCGGrading && typeof root.TCGGrading.exportCalibrationMetrics === 'function') ? root.TCGGrading.exportCalibrationMetrics() : null; } catch (e) {}
+    let stats = null;
+    try { stats = getPerfStats(); } catch (e) {}
+    return {
+      version: 'diag-1.0',
+      generated_at: new Date().toISOString(),
+      store_backend: backend,
+      stats,
+      errors: errorRing.slice(),
+      grading_calibration: calib
+    };
+  }
+
   root.TCGPerf = {
     version: 'perf-5.0-option-a',
     getUsdToEurRate,
@@ -454,6 +513,7 @@
     lookupOfflineFast,
     getOfflineCardsCount: () => offlineIdx.cards.length,
     startScanTrace,
-    getStats: getPerfStats
+    getStats: getPerfStats,
+    exportDiagnosticReport
   };
 })(typeof window !== 'undefined' ? window : globalThis);
