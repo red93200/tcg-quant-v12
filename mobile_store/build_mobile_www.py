@@ -806,6 +806,77 @@ MOBILE_BRIDGE_SHIM = """<script>
   } catch (e) {}
   window.__mobileOpenExternal = wOpenExternal;
 
+  // Miniatures de scan sur IndexedDB — le quota localStorage (~5-10 Mo) saturait apres quelques dizaines de cartes
+  const __thumbDbState = { dbp: null, migrating: null };
+  function __thumbOpenDb() {
+    if (!__thumbDbState.dbp) {
+      __thumbDbState.dbp = new Promise(resolve => {
+        try {
+          if (!window.indexedDB) { resolve(null); return; }
+          const req = window.indexedDB.open('tcg_quant_thumbs_v1', 1);
+          req.onupgradeneeded = () => { try { if (!req.result.objectStoreNames.contains('thumbs')) req.result.createObjectStore('thumbs'); } catch (e) {} };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch (e) { resolve(null); }
+      });
+    }
+    return __thumbDbState.dbp;
+  }
+  function __thumbGet(db, key) {
+    return new Promise(resolve => {
+      try {
+        const rq = db.transaction('thumbs', 'readonly').objectStore('thumbs').get(key);
+        rq.onsuccess = () => resolve(rq.result && typeof rq.result.b64 === 'string' ? rq.result.b64 : null);
+        rq.onerror = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+  }
+  function __thumbPut(db, key, b64) {
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction('thumbs', 'readwrite');
+        tx.objectStore('thumbs').put({ at: Date.now(), b64 }, key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (e) { resolve(false); }
+    });
+  }
+  async function __thumbPrune(db, maxItems) {
+    try {
+      const keys = await new Promise(resolve => {
+        const out = [];
+        const rq = db.transaction('thumbs', 'readonly').objectStore('thumbs').openCursor();
+        rq.onsuccess = () => {
+          const cur = rq.result;
+          if (cur) { out.push({ k: cur.key, at: (cur.value && cur.value.at) || 0 }); cur.continue(); }
+          else resolve(out);
+        };
+        rq.onerror = () => resolve(out);
+      });
+      if (keys.length <= maxItems) return;
+      keys.sort((a, b) => a.at - b.at);
+      const excess = keys.length - maxItems;
+      const tx = db.transaction('thumbs', 'readwrite');
+      for (let i = 0; i < excess; i++) tx.objectStore('thumbs').delete(keys[i].k);
+    } catch (e) {}
+  }
+  function __thumbMigrateLegacy(db, legacyKey) {
+    if (!__thumbDbState.migrating) {
+      __thumbDbState.migrating = (async () => {
+        try {
+          const raw = localStorage.getItem(legacyKey);
+          if (!raw) return;
+          const obj = JSON.parse(raw) || {};
+          for (const [k, v] of Object.entries(obj)) {
+            if (k && typeof v === 'string' && v.length) await __thumbPut(db, k, v);
+          }
+          localStorage.removeItem(legacyKey);
+        } catch (e) {}
+      })();
+    }
+    return __thumbDbState.migrating;
+  }
+
   window.pywebview = {
     api: new Proxy({}, {
       get: (_, m) => async (...args) => {
@@ -1296,24 +1367,46 @@ MOBILE_BRIDGE_SHIM = """<script>
         if (m === 'save_scan_thumb' || m === 'get_scan_thumb') {
           const THUMB_KEY = 'tcg_quant_scan_thumbs_v1';
           const THUMB_MAX = 120;
+          const eidN = Number(args[0]);
+          const idb = await __thumbOpenDb();
+          if (idb) {
+            await __thumbMigrateLegacy(idb, THUMB_KEY);
+            if (m === 'save_scan_thumb') {
+              let b64 = String(args[1] || '');
+              const comma = b64.indexOf(',');
+              if (comma >= 0) b64 = b64.slice(comma + 1);
+              b64 = b64.replace(/[^A-Za-z0-9+/=]/g, '');
+              if (eidN && b64 && b64.length <= 120000) {
+                await __thumbPut(idb, String(eidN), b64);
+                __thumbPrune(idb, THUMB_MAX).catch(() => {});
+              }
+              return true;
+            }
+            const rec = await __thumbGet(idb, String(eidN));
+            if (rec) return rec;
+            try {
+              const leg = JSON.parse(localStorage.getItem(THUMB_KEY) || '{}') || {};
+              return leg[String(eidN)] || null;
+            } catch (e) { return null; }
+          }
+          // Repli complet : IndexedDB indisponible -> ancien comportement localStorage
           let thumbs = {};
           try { thumbs = JSON.parse(localStorage.getItem(THUMB_KEY) || '{}') || {}; } catch (e) { thumbs = {}; }
           if (m === 'save_scan_thumb') {
-            const eid = Number(args[0]);
             let b64 = String(args[1] || '');
             const comma = b64.indexOf(',');
             if (comma >= 0) b64 = b64.slice(comma + 1);
             b64 = b64.replace(/[^A-Za-z0-9+/=]/g, '');
-            if (eid && b64 && b64.length <= 120000) {
-              delete thumbs[String(eid)];
-              thumbs[String(eid)] = b64;
+            if (eidN && b64 && b64.length <= 120000) {
+              delete thumbs[String(eidN)];
+              thumbs[String(eidN)] = b64;
               const keys = Object.keys(thumbs);
               while (keys.length > THUMB_MAX) { delete thumbs[keys.shift()]; }
               try { localStorage.setItem(THUMB_KEY, JSON.stringify(thumbs)); } catch (e3) {}
             }
             return true;
           }
-          return thumbs[String(Number(args[0]))] || null;
+          return thumbs[String(eidN)] || null;
         }
         if (m === 'export_json_payload') {
           return JSON.stringify({version: 12, exported_at: new Date().toISOString(), items: st.items});
@@ -1749,7 +1842,26 @@ MOBILE_BRIDGE_SHIM = """<script>
                   return resp.ok ? await resp.json() : null;
                 } catch (e) { return null; }
               };
-              const rateP = getJson('https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR');
+              const rateP = (async () => {
+                const FX_KEY = 'tcg_fx_usd_eur_v1';
+                try {
+                  const rawFx = (typeof localStorage !== 'undefined') ? localStorage.getItem(FX_KEY) : null;
+                  if (rawFx) {
+                    const pFx = JSON.parse(rawFx);
+                    if (pFx && Number(pFx.rate) > 0.5 && Number(pFx.rate) < 1.5 && (Date.now() - Number(pFx.at || 0)) < 86400000) {
+                      return { rates: { EUR: Number(pFx.rate) } };
+                    }
+                  }
+                } catch (e) {}
+                const dFx = await getJson('https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR');
+                try {
+                  const rFx = dFx && dFx.rates ? Number(dFx.rates.EUR) : 0;
+                  if (rFx > 0.5 && rFx < 1.5 && typeof localStorage !== 'undefined') {
+                    localStorage.setItem(FX_KEY, JSON.stringify({ rate: rFx, at: Date.now() }));
+                  }
+                } catch (e) {}
+                return dFx;
+              })();
               const rawOnline = [];
               let unifiedServed = false;
               const allowU = u => !unifiedServed && (!detectedUniverse || detectedUniverse === u);
@@ -1801,6 +1913,11 @@ MOBILE_BRIDGE_SHIM = """<script>
                     });
                     if (!stubs.length) continue;
                     const detailList = await Promise.all(stubs.slice(0, 8).map(s => getJson(`https://api.tcgdex.net/v2/${lgTry}/cards/${enc(s.id)}`)));
+                    const enFallList = await Promise.all(detailList.map(dd => {
+                      const cm0 = dd && dd.pricing ? dd.pricing.cardmarket : null;
+                      return (dd && lgTry !== 'en' && (!cm0 || (!cm0.trend && !cm0.avg7 && !cm0['trend-holo'])))
+                        ? getJson(`https://api.tcgdex.net/v2/en/cards/${enc(dd.id)}`) : Promise.resolve(null);
+                    }));
                     for (let idx = 0; idx < detailList.length; idx++) {
                       const d = detailList[idx];
                       const c = stubs[idx];
@@ -1808,7 +1925,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                       let cm = (d.pricing && d.pricing.cardmarket) || null;
                       let tcgp = (d.pricing && d.pricing.tcgplayer) || null;
                       if ((!cm || (!cm.trend && !cm.avg7 && !cm['trend-holo'])) && lgTry !== 'en') {
-                        const dEn = await getJson(`https://api.tcgdex.net/v2/en/cards/${enc(d.id)}`);
+                        const dEn = enFallList[idx];
                         if (dEn && dEn.pricing) {
                           cm = cm || dEn.pricing.cardmarket;
                           tcgp = tcgp || dEn.pricing.tcgplayer;
