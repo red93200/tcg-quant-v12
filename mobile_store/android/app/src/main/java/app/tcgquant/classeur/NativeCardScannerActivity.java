@@ -44,6 +44,8 @@ import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.camera.view.PreviewView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -147,6 +149,7 @@ public class NativeCardScannerActivity extends AppCompatActivity {
 
         reticleOverlay = new ReticleOverlayView(this);
         reticleOverlay.setCardAspect(getCurrentAspectRatio());
+        reticleOverlay.setMultiMode("multi".equals(scanMode));
         root.addView(reticleOverlay, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ));
@@ -154,7 +157,10 @@ public class NativeCardScannerActivity extends AppCompatActivity {
         // Tap-to-Focus matériel au toucher sur la preview
         previewView.setOnTouchListener((v, event) -> {
             if (event.getAction() == MotionEvent.ACTION_UP && camera != null) {
-                triggerMeteringFocus(event.getX(), event.getY());
+                final float fx = event.getX();
+                final float fy = event.getY();
+                triggerMeteringFocus(fx, fy);
+                reticleOverlay.showFocusRing(fx, fy);
                 statusText.setText("Mise au point verrouillée…");
             }
             return true;
@@ -166,7 +172,16 @@ public class NativeCardScannerActivity extends AppCompatActivity {
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         int pad = dp(12);
         topBar.setPadding(pad, dp(42), pad, dp(10));
-        topBar.setBackgroundColor(Color.parseColor("#CC1E212C"));
+        GradientDrawable topBarBg = new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{Color.parseColor("#D10A0C12"), Color.parseColor("#730A0C12"), Color.TRANSPARENT}
+        );
+        topBar.setBackground(topBarBg);
+        ViewCompat.setOnApplyWindowInsetsListener(topBar, (v, insets) -> {
+            int topInset = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top;
+            v.setPadding(pad, topInset + dp(8), pad, dp(10));
+            return insets;
+        });
 
         Button closeBtn = makePillButton("✕ Fermer", "#15171F", "#EDE6D6", "#D9CFBA");
         closeBtn.setOnClickListener(v -> {
@@ -221,30 +236,73 @@ public class NativeCardScannerActivity extends AppCompatActivity {
         bottomBar.setOrientation(LinearLayout.VERTICAL);
         bottomBar.setGravity(Gravity.CENTER_HORIZONTAL);
         bottomBar.setPadding(dp(16), dp(12), dp(16), dp(28));
-        bottomBar.setBackgroundColor(Color.parseColor("#E61E212C"));
+        GradientDrawable botBarBg = new GradientDrawable(
+            GradientDrawable.Orientation.BOTTOM_TOP,
+            new int[]{Color.parseColor("#D10A0C12"), Color.parseColor("#730A0C12"), Color.TRANSPARENT}
+        );
+        bottomBar.setBackground(botBarBg);
+        ViewCompat.setOnApplyWindowInsetsListener(bottomBar, (v, insets) -> {
+            int botInset = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom;
+            v.setPadding(dp(16), dp(12), dp(16), botInset + dp(10));
+            return insets;
+        });
+
+        // Pilule compacte translucide statut + netteté
+        LinearLayout statusPill = new LinearLayout(this);
+        statusPill.setOrientation(LinearLayout.VERTICAL);
+        statusPill.setGravity(Gravity.CENTER);
+        statusPill.setPadding(dp(16), dp(6), dp(16), dp(7));
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(Color.parseColor("#8C15171F"));
+        pillBg.setCornerRadius(dp(20));
+        pillBg.setStroke(dp(1), Color.parseColor("#38D9CFBA"));
+        statusPill.setBackground(pillBg);
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        statusPill.setLayoutParams(pillLp);
 
         statusText = new TextView(this);
         statusText.setText("Caméra Pro active — cadrez la carte (~22 cm)");
         statusText.setTextColor(Color.parseColor("#EDE6D6"));
-        statusText.setTextSize(13f);
+        statusText.setTextSize(12.5f);
         statusText.setGravity(Gravity.CENTER);
-        bottomBar.addView(statusText);
+        statusPill.addView(statusText);
 
         metricsText = new TextView(this);
         metricsText.setText("Netteté : — · Stabilité : 0 %");
         metricsText.setTextColor(Color.parseColor("#D8A24A"));
-        metricsText.setTextSize(11.5f);
+        metricsText.setTextSize(11f);
         metricsText.setGravity(Gravity.CENTER);
-        metricsText.setPadding(0, dp(3), 0, dp(10));
-        bottomBar.addView(metricsText);
+        metricsText.setPadding(0, dp(2), 0, 0);
+        statusPill.addView(metricsText);
+        bottomBar.addView(statusPill);
 
-        captureBtn = makePillButton("📷 Capturer & Identifier (Pro)", "#F06E1C", "#FFFFFF", "#FBF7EE");
-        captureBtn.setTextSize(15f);
-        LinearLayout.LayoutParams capLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
-        );
+        // Déclencheur circulaire tactile type appareil photo : anneau clair + disque lumineux
+        captureBtn = new Button(this);
+        captureBtn.setText("📷");
+        captureBtn.setTextSize(26f);
+        captureBtn.setTextColor(Color.parseColor("#FFFFFF"));
+        captureBtn.setAllCaps(false);
+        GradientDrawable disc = new GradientDrawable();
+        disc.setShape(GradientDrawable.OVAL);
+        disc.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        disc.setGradientRadius(dp(38));
+        disc.setColors(new int[]{Color.parseColor("#FF9A4D"), Color.parseColor("#F06E1C")});
+        disc.setStroke(dp(3), Color.parseColor("#FBF7EE"));
+        captureBtn.setBackground(disc);
+        LinearLayout.LayoutParams capLp = new LinearLayout.LayoutParams(dp(72), dp(72));
+        capLp.topMargin = dp(12);
         captureBtn.setLayoutParams(capLp);
         captureBtn.setOnClickListener(v -> triggerLockedSharpCapture());
+        captureBtn.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(90).start();
+            } else if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                v.animate().scaleX(1f).scaleY(1f).setDuration(110).start();
+            }
+            return false;
+        });
         bottomBar.addView(captureBtn);
 
         FrameLayout.LayoutParams botLp = new FrameLayout.LayoutParams(
@@ -672,9 +730,15 @@ public class NativeCardScannerActivity extends AppCompatActivity {
         private final Paint scrimPaint = new Paint();
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint cornerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint haloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF reticleRect = new RectF();
         private float cardAspect = 63f / 88f;
         private boolean stable = false;
+        private boolean multiMode = false;
+        private long focusRingStart = 0L;
+        private float focusX = 0f;
+        private float focusY = 0f;
 
         ReticleOverlayView(android.content.Context ctx) {
             super(ctx);
@@ -686,6 +750,13 @@ public class NativeCardScannerActivity extends AppCompatActivity {
             cornerPaint.setStrokeWidth(9f);
             cornerPaint.setStrokeCap(Paint.Cap.ROUND);
             cornerPaint.setColor(Color.parseColor("#D8A24A"));
+            haloPaint.setStyle(Paint.Style.STROKE);
+            haloPaint.setStrokeWidth(18f);
+            haloPaint.setStrokeCap(Paint.Cap.ROUND);
+            haloPaint.setColor(Color.parseColor("#5534D399"));
+            ringPaint.setStyle(Paint.Style.STROKE);
+            ringPaint.setStrokeWidth(4f);
+            ringPaint.setColor(Color.parseColor("#E5B869"));
         }
 
         void setCardAspect(float ar) {
@@ -693,10 +764,28 @@ public class NativeCardScannerActivity extends AppCompatActivity {
             invalidate();
         }
 
+        void setMultiMode(boolean multi) {
+            if (this.multiMode != multi) {
+                this.multiMode = multi;
+                invalidate();
+            }
+        }
+
+        void showFocusRing(float x, float y) {
+            focusX = x;
+            focusY = y;
+            focusRingStart = android.os.SystemClock.uptimeMillis();
+            invalidate();
+            postDelayed(() -> {
+                focusRingStart = 0L;
+                invalidate();
+            }, 550);
+        }
+
         void setStable(boolean isStable) {
             if (this.stable != isStable) {
                 this.stable = isStable;
-                cornerPaint.setColor(Color.parseColor(isStable ? "#6FA58C" : "#D8A24A"));
+                cornerPaint.setColor(Color.parseColor(isStable ? "#34D399" : "#D8A24A"));
                 invalidate();
             }
         }
@@ -717,6 +806,23 @@ public class NativeCardScannerActivity extends AppCompatActivity {
             float top = (h - rectH) * 0.46f;
             reticleRect.set(left, top, left + rectW, top + rectH);
 
+            if (multiMode) {
+                // Mode multi-cartes : ni voile ni cadre 1 carte — 4 repères fins et discrets aux coins larges
+                float ml = 34f;
+                float mx = w * 0.07f;
+                float myT = h * 0.14f;
+                float myB = h * 0.78f;
+                canvas.drawLine(mx, myT, mx + ml, myT, cornerPaint);
+                canvas.drawLine(mx, myT, mx, myT + ml, cornerPaint);
+                canvas.drawLine(w - mx, myT, w - mx - ml, myT, cornerPaint);
+                canvas.drawLine(w - mx, myT, w - mx, myT + ml, cornerPaint);
+                canvas.drawLine(mx, myB, mx + ml, myB, cornerPaint);
+                canvas.drawLine(mx, myB, mx, myB - ml, cornerPaint);
+                canvas.drawLine(w - mx, myB, w - mx - ml, myB, cornerPaint);
+                canvas.drawLine(w - mx, myB, w - mx, myB - ml, cornerPaint);
+                return;
+            }
+
             // Voile sombre autour du réticule
             canvas.drawRect(0, 0, w, top, scrimPaint);
             canvas.drawRect(0, top + rectH, w, h, scrimPaint);
@@ -728,6 +834,17 @@ public class NativeCardScannerActivity extends AppCompatActivity {
             float len = 46f;
             float r = left + rectW;
             float b = top + rectH;
+            // Halo émeraude doux sous les coins quand la capture est prête
+            if (stable) {
+                canvas.drawLine(left, top, left + len, top, haloPaint);
+                canvas.drawLine(left, top, left, top + len, haloPaint);
+                canvas.drawLine(r, top, r - len, top, haloPaint);
+                canvas.drawLine(r, top, r, top + len, haloPaint);
+                canvas.drawLine(left, b, left + len, b, haloPaint);
+                canvas.drawLine(left, b, left, b - len, haloPaint);
+                canvas.drawLine(r, b, r - len, b, haloPaint);
+                canvas.drawLine(r, b, r, b - len, haloPaint);
+            }
             // Coins renforcés
             canvas.drawLine(left, top, left + len, top, cornerPaint);
             canvas.drawLine(left, top, left, top + len, cornerPaint);
@@ -737,6 +854,16 @@ public class NativeCardScannerActivity extends AppCompatActivity {
             canvas.drawLine(left, b, left, b - len, cornerPaint);
             canvas.drawLine(r, b, r - len, b, cornerPaint);
             canvas.drawLine(r, b, r, b - len, cornerPaint);
+
+            // Anneau de mise au point animé (contraction 450 ms au point touché)
+            if (focusRingStart != 0L) {
+                long elapsed = android.os.SystemClock.uptimeMillis() - focusRingStart;
+                float progress = Math.min(1f, elapsed / 450f);
+                float radius = 62f - (progress * 30f);
+                ringPaint.setAlpha(Math.round(235f * (1f - progress * 0.75f)));
+                canvas.drawCircle(focusX, focusY, radius, ringPaint);
+                if (progress < 1f) postInvalidateDelayed(16);
+            }
         }
     }
 }

@@ -105,53 +105,44 @@
         overflow: hidden;
       }
       .tcg-scan-topbar {
-        position: relative;
-        z-index: 4;
-        background: #1E212C;
-        border-bottom: 2px solid #B9791E;
-        padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 6;
+        background: linear-gradient(180deg, rgba(10, 12, 18, 0.82) 0%, rgba(10, 12, 18, 0.45) 72%, transparent 100%);
+        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(12px);
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 20px;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+        gap: 10px;
+        pointer-events: none;
       }
+      .tcg-scan-topbar > * { pointer-events: auto; }
       .tcg-scan-pokedex-leds {
         display: flex;
         align-items: center;
         gap: 10px;
       }
       .tcg-scan-main-lens {
-        width: 34px;
-        height: 34px;
+        width: 9px;
+        height: 9px;
         border-radius: 50%;
-        border: 3px solid #EDE6D6;
-        box-shadow: 0 0 0 2px #B9791E, inset 0 2px 6px rgba(255,255,255,0.45);
-        background: radial-gradient(circle at 35% 35%, #8fd6ba, #3E6B57 65%, #1d382c 100%);
-        transition: background 0.25s, transform 0.25s;
+        background: #3E6B57;
+        transition: background 0.25s, box-shadow 0.25s;
         flex-shrink: 0;
+        display: inline-block;
       }
       .tcg-scan-main-lens.scanning {
-        background: radial-gradient(circle at 35% 35%, #f5d491, #D8A24A 65%, #7a5210 100%);
-        transform: scale(1.06);
+        background: #E5B869;
+        box-shadow: 0 0 8px rgba(229, 184, 105, 0.9);
       }
       .tcg-scan-main-lens.identified {
-        background: radial-gradient(circle at 35% 35%, #a8f0d2, #6FA58C 60%, #2b5442 100%);
+        background: #34D399;
+        box-shadow: 0 0 8px rgba(52, 211, 153, 0.9);
       }
-      .tcg-scan-small-leds {
-        display: flex;
-        gap: 5px;
-        align-items: center;
-      }
-      .tcg-scan-led {
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        border: 1px solid rgba(255,255,255,0.35);
-      }
-      .tcg-scan-led.red { background: #E0705F; }
-      .tcg-scan-led.amber { background: #D8A24A; }
-      .tcg-scan-led.green { background: #6FA58C; }
       .tcg-scan-title-wrap {
         min-width: 0;
         flex: 1;
@@ -174,17 +165,22 @@
         font-weight: 700;
       }
       .tcg-scan-stage {
-        position: relative;
-        flex: 1;
-        min-height: 46vh;
+        position: absolute;
+        inset: 0;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
         overflow: hidden;
-        background: radial-gradient(circle at center, #222634 0%, #15171F 100%);
-        padding: 12px;
+        background: transparent;
+        padding: 0;
+        pointer-events: none;
       }
+      .tcg-scan-stage > * { pointer-events: auto; }
+      .tcg-scan-stage .tcg-scan-reticle-wrap,
+      .tcg-scan-stage .tcg-scan-multi-marks,
+      .tcg-scan-stage .tcg-scan-focus-ring,
+      .tcg-scan-stage #tcgScanBackdropCanvas { pointer-events: none; }
       .tcg-scan-video {
         position: absolute;
         inset: 0;
@@ -200,37 +196,31 @@
         aspect-ratio: 63 / 88;
         max-width: min(76vw, 290px);
         border-radius: 14px;
-        box-shadow: 0 0 0 9999px rgba(15, 17, 24, 0.62);
-        border: 1.5px solid rgba(216, 162, 74, 0.55);
+        box-shadow: 0 0 0 9999px rgba(8, 10, 16, 0.46);
         display: flex;
         align-items: center;
         justify-content: center;
         overflow: hidden;
         pointer-events: none;
       }
-      .tcg-scan-reticle-inner {
-        position: absolute;
-        inset: 6.5% 8%;
-        border: 1.5px solid rgba(216, 162, 74, 0.48);
-        box-shadow: inset 0 0 0 1px rgba(237, 230, 214, 0.16);
-        border-radius: 8px;
-      }
+      .tcg-scan-reticle-wrap[hidden] { display: none !important; }
       .tcg-scan-corner {
         position: absolute;
-        width: 28px;
-        height: 28px;
-        border-color: #D8A24A;
+        width: 26px;
+        height: 26px;
+        border-color: #E5B869;
         border-style: solid;
         border-width: 0;
-        transition: border-color 0.2s, transform 0.25s;
+        transition: border-color 0.2s, filter 0.25s;
       }
       .tcg-scan-reticle-wrap.stable .tcg-scan-corner {
-        border-color: #6FA58C;
+        border-color: #34D399;
+        filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.9));
       }
-      .tcg-scan-corner.tl { top: 6px; left: 6px; border-top-width: 3.5px; border-left-width: 3.5px; border-top-left-radius: 8px; }
-      .tcg-scan-corner.tr { top: 6px; right: 6px; border-top-width: 3.5px; border-right-width: 3.5px; border-top-right-radius: 8px; }
-      .tcg-scan-corner.bl { bottom: 6px; left: 6px; border-bottom-width: 3.5px; border-left-width: 3.5px; border-bottom-left-radius: 8px; }
-      .tcg-scan-corner.br { bottom: 6px; right: 6px; border-bottom-width: 3.5px; border-right-width: 3.5px; border-bottom-right-radius: 8px; }
+      .tcg-scan-corner.tl { top: 5px; left: 5px; border-top-width: 2.5px; border-left-width: 2.5px; border-top-left-radius: 7px; }
+      .tcg-scan-corner.tr { top: 5px; right: 5px; border-top-width: 2.5px; border-right-width: 2.5px; border-top-right-radius: 7px; }
+      .tcg-scan-corner.bl { bottom: 5px; left: 5px; border-bottom-width: 2.5px; border-left-width: 2.5px; border-bottom-left-radius: 7px; }
+      .tcg-scan-corner.br { bottom: 5px; right: 5px; border-bottom-width: 2.5px; border-right-width: 2.5px; border-bottom-right-radius: 7px; }
 
       @keyframes tcgScanSweep {
         0% { top: 6%; opacity: 0.35; }
@@ -242,12 +232,17 @@
         left: 6%;
         right: 6%;
         height: 2px;
-        background: linear-gradient(90deg, transparent, #D8A24A, #FBF7EE, #D8A24A, transparent);
-        box-shadow: 0 0 10px #D8A24A;
+        background: linear-gradient(90deg, transparent, #E5B869, #FBF7EE, #E5B869, transparent);
+        box-shadow: 0 0 10px #E5B869;
+        display: none;
+        animation: none;
+      }
+      .tcg-scan-beam.active {
+        display: block;
         animation: tcgScanSweep 2.8s ease-in-out infinite;
       }
       @media (prefers-reduced-motion: reduce) {
-        .tcg-scan-beam { animation: none; top: 50%; opacity: 0.45; }
+        .tcg-scan-beam.active { animation: none; top: 50%; opacity: 0.45; }
       }
 
       .tcg-scan-hud-top {
@@ -287,21 +282,23 @@
       .tcg-scan-badge.batch-on { border-color: #0E7C90; background: #0D2240; color: #A6F0FA; }
 
       .tcg-scan-stability-wrap {
-        position: absolute;
-        bottom: 10px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 3;
-        width: min(360px, 90vw);
-        background: rgba(30, 33, 44, 0.92);
-        border: 1px solid rgba(216, 162, 74, 0.45);
-        border-radius: 12px;
-        padding: 7px 12px;
+        width: min(380px, 92vw);
+        background: rgba(21, 23, 31, 0.55);
+        -webkit-backdrop-filter: blur(10px);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(217, 207, 186, 0.22);
+        border-radius: 999px;
+        padding: 6px 14px;
+      }
+      .tcg-scan-stability-wrap .spread {
+        display: flex;
+        align-items: center;
+        gap: 7px;
       }
       .tcg-scan-stability-track {
-        height: 6px;
-        border-radius: 6px;
-        background: #15171F;
+        height: 3px;
+        border-radius: 3px;
+        background: rgba(21, 23, 31, 0.85);
         overflow: hidden;
         margin-top: 4px;
       }
@@ -314,15 +311,20 @@
       }
 
       .tcg-scan-bottom {
-        position: relative;
-        z-index: 4;
-        background: #1E212C;
-        border-top: 1px solid rgba(217, 207, 186, 0.22);
-        padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 6;
+        background: linear-gradient(0deg, rgba(10, 12, 18, 0.82) 0%, rgba(10, 12, 18, 0.45) 72%, transparent 100%);
+        padding: 22px 14px calc(10px + env(safe-area-inset-bottom, 0px));
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        align-items: center;
+        gap: 9px;
+        pointer-events: none;
       }
+      .tcg-scan-bottom > * { pointer-events: auto; }
       .tcg-scan-quickbar {
         display: flex;
         gap: 8px;
@@ -350,13 +352,14 @@
         flex-wrap: wrap;
       }
       .tcg-scan-launch-btn {
-        flex: 1 1 200px;
-        min-height: 48px;
-        padding: 10px 20px;
-        border-radius: 14px;
-        background: #F06E1C !important;
+        flex: 0 1 auto;
+        min-width: 168px;
+        min-height: 58px;
+        padding: 10px 26px;
+        border-radius: 999px;
+        background: radial-gradient(circle at 32% 26%, #FF9A4D, #F06E1C 72%) !important;
         color: #FFFFFF !important;
-        border: 2px solid #FBF7EE !important;
+        border: 2.5px solid rgba(251, 247, 238, 0.92) !important;
         font-weight: 850;
         font-size: 15px;
         letter-spacing: 0.2px;
@@ -364,13 +367,115 @@
         align-items: center;
         justify-content: center;
         gap: 8px;
-        box-shadow: 0 4px 16px rgba(240, 110, 28, 0.35);
+        box-shadow: 0 5px 20px rgba(240, 110, 28, 0.42), 0 0 0 5px rgba(251, 247, 238, 0.10);
         cursor: pointer;
+        transition: transform 0.12s ease-out, box-shadow 0.15s;
+      }
+      .tcg-scan-launch-btn:active {
+        transform: scale(0.93);
+        box-shadow: 0 2px 10px rgba(240, 110, 28, 0.35), 0 0 0 3px rgba(251, 247, 238, 0.08);
       }
       .tcg-scan-launch-btn:disabled {
         opacity: 0.6;
         cursor: wait;
       }
+      .tcg-scan-icon-btn {
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        border-radius: 50%;
+        background: rgba(21, 23, 31, 0.55);
+        -webkit-backdrop-filter: blur(10px);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(217, 207, 186, 0.28);
+        color: #EDE6D6;
+        font-size: 16px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        cursor: pointer;
+        padding: 0;
+      }
+      .tcg-scan-icon-btn:active { transform: scale(0.92); }
+      .tcg-scan-segmented {
+        display: flex;
+        background: rgba(21, 23, 31, 0.55);
+        -webkit-backdrop-filter: blur(10px);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(217, 207, 186, 0.22);
+        border-radius: 999px;
+        padding: 3px;
+        gap: 2px;
+      }
+      .tcg-scan-segmented .tcg-scan-badge {
+        background: transparent;
+        border: 1px solid transparent;
+        color: #A9AEBD;
+        min-height: 34px;
+        padding: 5px 13px;
+        border-radius: 999px;
+      }
+      .tcg-scan-segmented .tcg-scan-badge.ok {
+        background: rgba(229, 184, 105, 0.16);
+        color: #E5B869;
+        border-color: rgba(229, 184, 105, 0.4);
+      }
+      .tcg-scan-settings-pop {
+        position: absolute;
+        top: calc(60px + env(safe-area-inset-top, 0px));
+        right: 10px;
+        z-index: 8;
+        background: rgba(21, 23, 31, 0.78);
+        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(14px);
+        border: 1px solid rgba(217, 207, 186, 0.25);
+        border-radius: 16px;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 176px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      }
+      .tcg-scan-settings-pop[hidden] { display: none !important; }
+      .tcg-scan-settings-pop .tcg-scan-badge { width: 100%; justify-content: center; }
+      .tcg-scan-focus-ring {
+        position: absolute;
+        width: 56px;
+        height: 56px;
+        border: 2px solid #E5B869;
+        border-radius: 50%;
+        box-shadow: 0 0 12px rgba(229, 184, 105, 0.55);
+        transform: translate(-50%, -50%) scale(1.35);
+        opacity: 0.95;
+        pointer-events: none;
+        z-index: 5;
+      }
+      .tcg-scan-focus-ring.contract {
+        transform: translate(-50%, -50%) scale(0.72);
+        opacity: 0;
+        transition: transform 0.45s ease-out, opacity 0.45s ease-out;
+      }
+      .tcg-scan-multi-marks {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        pointer-events: none;
+      }
+      .tcg-scan-multi-marks[hidden] { display: none !important; }
+      .tcg-scan-multi-marks span {
+        position: absolute;
+        width: 22px;
+        height: 22px;
+        border-color: rgba(229, 184, 105, 0.7);
+        border-style: solid;
+        border-width: 0;
+      }
+      .tcg-scan-multi-marks .mm-tl { top: 16%; left: 7%; border-top-width: 2px; border-left-width: 2px; }
+      .tcg-scan-multi-marks .mm-tr { top: 16%; right: 7%; border-top-width: 2px; border-right-width: 2px; }
+      .tcg-scan-multi-marks .mm-bl { bottom: 24%; left: 7%; border-bottom-width: 2px; border-left-width: 2px; }
+      .tcg-scan-multi-marks .mm-br { bottom: 24%; right: 7%; border-bottom-width: 2px; border-right-width: 2px; }
       .tcg-scan-batch-bar {
         width: min(640px, 100%);
         margin: 0 auto;
@@ -1393,76 +1498,81 @@
     rootEl.hidden = true;
 
     rootEl.innerHTML = `
-      <div class="tcg-scan-topbar">
-        <div class="tcg-scan-pokedex-leds">
-          <div class="tcg-scan-main-lens" id="tcgScanMainLens" title="Voyant optique d'identification"></div>
-          <div class="tcg-scan-small-leds" aria-hidden="true">
-            <span class="tcg-scan-led red"></span>
-            <span class="tcg-scan-led amber"></span>
-            <span class="tcg-scan-led green"></span>
-          </div>
-        </div>
-        <div class="tcg-scan-title-wrap">
-          <div class="tcg-scan-subtitle" id="tcgScanHeaderEyebrow">FORMAT 63×88</div>
-          <h2 class="tcg-scan-title" id="tcgScanHeaderTitle">Scanner</h2>
-        </div>
-        <button type="button" id="tcgScanCloseBtn" style="min-width:44px;min-height:44px;background:#15171F;color:#EDE6D6;border:1px solid #D9CFBA55;border-radius:12px;padding:8px 12px" aria-label="Fermer le scanner">✕ Fermer</button>
-      </div>
-
       <div class="tcg-scan-stage">
         <video id="tcgScanVideo" class="tcg-scan-video" autoplay playsinline muted></video>
         <canvas id="tcgScanBackdropCanvas" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:1;pointer-events:none" hidden></canvas>
 
-        <div class="tcg-scan-hud-top">
-          <button type="button" data-scan-mode="solo" class="tcg-scan-badge ok" style="cursor:pointer">1 Carte</button>
-          <button type="button" data-scan-mode="multi" class="tcg-scan-badge" style="cursor:pointer">Multi</button>
-          <button type="button" data-scan-mode="grading_rv" class="tcg-scan-badge" style="cursor:pointer">Gradation R/V</button>
-          <button type="button" id="tcgScanUnivBtn" class="tcg-scan-badge" style="cursor:pointer" title="Verrouiller un univers TCG pour optimiser le découpage OCR">🌐 Auto</button>
-          <button type="button" id="tcgScanAutoToggleBtn" class="tcg-scan-badge warn" style="cursor:pointer">Auto : OFF</button>
-          <button type="button" id="tcgScanNativeProBtn" class="tcg-scan-badge ok" style="cursor:pointer" hidden title="Ouvrir la caméra native CameraX (autofocus matériel verrouillé)">⚡ Cam Pro</button>
-          <button type="button" id="tcgScanTorchBtn" class="tcg-scan-badge" style="cursor:pointer" hidden title="Activer/désactiver le flash">🔦</button>
-          <span class="tcg-scan-badge" id="tcgScanProTrialBadge" hidden></span>
-          <button type="button" id="tcgScanGyroBtn" class="tcg-scan-badge" style="cursor:pointer">📐 Niveau</button>
-          <button type="button" id="tcgScanBatchToggleBtn" hidden></button>
+        <div class="tcg-scan-multi-marks" id="tcgScanMultiMarks" hidden aria-hidden="true">
+          <span class="mm-tl"></span>
+          <span class="mm-tr"></span>
+          <span class="mm-bl"></span>
+          <span class="mm-br"></span>
         </div>
+        <div class="tcg-scan-focus-ring" id="tcgScanFocusRing" hidden aria-hidden="true"></div>
 
-        <div id="tcgScanRvBanner" hidden style="position:absolute;top:48px;left:10px;right:10px;z-index:4;background:rgba(6,95,70,.94);color:#FFFDF8;border:1.5px solid #34D399;border-radius:12px;padding:8px 12px;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:0 6px 16px rgba(0,0,0,.35)">
+        <div id="tcgScanRvBanner" hidden style="position:absolute;top:calc(64px + env(safe-area-inset-top, 0px));left:10px;right:10px;z-index:4;background:rgba(6,95,70,.94);color:#FFFDF8;border:1.5px solid #34D399;border-radius:12px;padding:8px 12px;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:0 6px 16px rgba(0,0,0,.35)">
           <span id="tcgScanRvBannerText"></span>
           <button type="button" id="tcgScanRvSkipBtn" hidden style="min-height:34px;padding:4px 10px;border-radius:8px;background:#FFFDF8;color:#065F46;border:0;font-weight:850;font-size:11.5px;flex-shrink:0">Passer →</button>
         </div>
 
         <div class="tcg-scan-reticle-wrap" id="tcgScanReticle">
-          <div class="tcg-scan-reticle-inner"></div>
           <div class="tcg-scan-corner tl"></div>
           <div class="tcg-scan-corner tr"></div>
           <div class="tcg-scan-corner bl"></div>
           <div class="tcg-scan-corner br"></div>
           <div class="tcg-scan-beam" id="tcgScanBeam"></div>
         </div>
+      </div>
+
+      <div class="tcg-scan-topbar">
+        <button type="button" id="tcgScanCloseBtn" class="tcg-scan-icon-btn" aria-label="Fermer le scanner" title="Fermer">✕</button>
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;justify-content:center">
+          <span class="tcg-scan-subtitle" id="tcgScanHeaderEyebrow" style="font-size:10px;letter-spacing:1px;color:rgba(237,230,214,0.62);text-transform:uppercase;font-weight:700;white-space:nowrap">FORMAT 63×88</span>
+          <h2 class="tcg-scan-title" id="tcgScanHeaderTitle" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Scanner</h2>
+          <button type="button" id="tcgScanUnivBtn" class="tcg-scan-badge" style="cursor:pointer" title="Verrouiller un univers TCG pour optimiser le découpage OCR">🌐 Auto</button>
+          <span class="tcg-scan-badge" id="tcgScanProTrialBadge" hidden></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+          <button type="button" id="tcgScanTorchBtn" class="tcg-scan-icon-btn" hidden title="Activer/désactiver le flash" aria-label="Flash">🔦</button>
+          <button type="button" id="tcgScanSettingsBtn" class="tcg-scan-icon-btn" title="Réglages du scan" aria-label="Réglages du scan">⚙️</button>
+        </div>
+        <div class="tcg-scan-settings-pop" id="tcgScanSettingsPop" hidden>
+          <button type="button" id="tcgScanAutoToggleBtn" class="tcg-scan-badge warn" style="cursor:pointer">Auto : OFF</button>
+          <button type="button" id="tcgScanGyroBtn" class="tcg-scan-badge" style="cursor:pointer">📐 Niveau</button>
+          <button type="button" id="tcgScanNativeProBtn" class="tcg-scan-badge ok" style="cursor:pointer" hidden title="Ouvrir la caméra native CameraX (autofocus matériel verrouillé)">⚡ Cam Pro</button>
+          <button type="button" id="tcgScanBatchToggleBtn" hidden></button>
+        </div>
+      </div>
+
+      <div class="tcg-scan-bottom">
+        <div id="tcgScanBatchBar" class="tcg-scan-batch-bar" hidden></div>
 
         <div class="tcg-scan-stability-wrap">
           <div class="spread small" style="font-size:11px;color:#EDE6D6">
-            <span id="tcgScanStatusText">Appuyez sur Identifier</span>
+            <span class="tcg-scan-main-lens" id="tcgScanMainLens" title="Voyant optique d'identification"></span>
+            <span id="tcgScanStatusText" style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Appuyez sur Identifier</span>
             <strong class="mono" id="tcgScanStabilityPct">0 %</strong>
           </div>
           <div class="tcg-scan-stability-track">
             <span class="tcg-scan-stability-fill" id="tcgScanStabilityFill"></span>
           </div>
         </div>
-      </div>
 
-      <div class="tcg-scan-bottom">
-        <div id="tcgScanBatchBar" class="tcg-scan-batch-bar" hidden></div>
+        <div class="tcg-scan-segmented" role="tablist" aria-label="Mode de scan">
+          <button type="button" data-scan-mode="solo" class="tcg-scan-badge ok" style="cursor:pointer">1 Carte</button>
+          <button type="button" data-scan-mode="multi" class="tcg-scan-badge" style="cursor:pointer">Multi</button>
+          <button type="button" data-scan-mode="grading_rv" class="tcg-scan-badge" style="cursor:pointer">Gradation R/V</button>
+        </div>
+
         <div class="tcg-scan-shutter-row">
           <input type="file" id="tcgScanFileInput" accept="image/*" multiple hidden>
           <input type="file" id="tcgScanMultiFileInput" accept="image/*" multiple hidden>
+          <button type="button" id="tcgScanFileBtn" class="tcg-scan-icon-btn" title="Importer depuis la galerie" aria-label="Galerie">🖼️</button>
           <button type="button" id="tcgScanShutterBtn" data-launch-scan="1" class="tcg-scan-shutter-btn" title="Identifier la carte" aria-label="Identifier">
             📷 Identifier
           </button>
-          <button type="button" id="tcgScanNativeProRowBtn" hidden style="min-height:48px;padding:0 14px;background:#0B3B2E;color:#A7F3D0;border:1.5px solid #34D399;border-radius:14px;font-size:14px;font-weight:850;flex-shrink:0" aria-label="Caméra Pro native" title="Caméra native CameraX — autofocus matériel verrouillé">⚡ Cam Pro</button>
-          <button type="button" id="tcgScanSwitchCamBtn" style="min-height:48px;min-width:54px;background:#15171F;color:#EDE6D6;border:1px solid #D9CFBA44;border-radius:14px;font-size:17px" aria-label="Changer d’objectif" title="Changer d’objectif">
-            🔄
-          </button>
+          <button type="button" id="tcgScanNativeProRowBtn" hidden style="min-height:48px;padding:0 14px;background:#0B3B2E;color:#A7F3D0;border:1.5px solid #34D399;border-radius:999px;font-size:14px;font-weight:850;flex-shrink:0" aria-label="Caméra Pro native" title="Caméra native CameraX — autofocus matériel verrouillé">⚡ Cam Pro</button>
+          <button type="button" id="tcgScanSwitchCamBtn" class="tcg-scan-icon-btn" aria-label="Changer d’objectif" title="Changer d’objectif">🔄</button>
         </div>
       </div>
 
@@ -1577,6 +1687,15 @@
         if (stTxt) stTxt.textContent = state.autoCapture ? 'Cadrez une carte' : 'Appuyez sur Identifier';
         if (banner) banner.hidden = true;
       }
+      // Visibilité honnête du cadrage : en multi le cadre 1 carte mentirait — on affiche
+      // 4 repères discrets à la place ; le cadre disparaît aussi derrière l'aperçu figé.
+      const reticleEl = $('tcgScanReticle');
+      const mmEl = $('tcgScanMultiMarks');
+      const isMultiMode = state.scanMode === 'multi';
+      const bdEl = $('tcgScanBackdropCanvas');
+      const backdropVisible = Boolean(bdEl && !bdEl.hidden);
+      if (reticleEl) reticleEl.hidden = isMultiMode || backdropVisible;
+      if (mmEl) mmEl.hidden = !isMultiMode;
     };
     rootEl.querySelectorAll('[data-scan-mode]').forEach(btn => {
       btn.onclick = () => {
@@ -1589,6 +1708,17 @@
         if (vTrack) applyOptimalCameraConstraints(vTrack, { torch: state.torchOn });
       };
     });
+
+    // Cadre honnête : le réticule reflète le vrai format de l'univers verrouillé.
+    const syncFrameUi = () => {
+      const isYgo = state.lockedUniverse === 'Yu-Gi-Oh!';
+      const retFrame = $('tcgScanReticle');
+      if (retFrame) retFrame.style.aspectRatio = isYgo ? '59 / 86' : '63 / 88';
+      const ebFrame = $('tcgScanHeaderEyebrow');
+      if (ebFrame) ebFrame.textContent = isYgo ? 'FORMAT 59×86' : 'FORMAT 63×88';
+    };
+    state._syncFrameUi = syncFrameUi;
+    syncFrameUi();
 
     const syncUnivBtnUi = () => {
       const uBtn = $('tcgScanUnivBtn');
@@ -1607,6 +1737,7 @@
         const curIdx = UNIVERSE_LOCK_CYCLE.indexOf(state.lockedUniverse);
         state.lockedUniverse = UNIVERSE_LOCK_CYCLE[(curIdx + 1) % UNIVERSE_LOCK_CYCLE.length];
         syncUnivBtnUi();
+        if (typeof state._syncFrameUi === 'function') state._syncFrameUi();
         notify(state.lockedUniverse
           ? `Analyse spécialisée verrouillée : ${state.lockedUniverse}`
           : 'Détection d’univers automatique (12 TCG)');
@@ -1802,6 +1933,37 @@
       await requestGyroPermission();
     };
 
+    if ($('tcgScanSettingsBtn')) {
+      $('tcgScanSettingsBtn').onclick = () => {
+        const pop = $('tcgScanSettingsPop');
+        if (pop) pop.hidden = !pop.hidden;
+      };
+    }
+
+    // Anneau de mise au point animé au point touché + relance douce de l'autofocus continu.
+    const videoEl = $('tcgScanVideo');
+    if (videoEl) {
+      videoEl.addEventListener('pointerdown', (ev) => {
+        const ring = $('tcgScanFocusRing');
+        if (ring) {
+          ring.hidden = false;
+          ring.classList.remove('contract');
+          ring.style.left = ev.clientX + 'px';
+          ring.style.top = ev.clientY + 'px';
+          requestAnimationFrame(() => { ring.classList.add('contract'); });
+          clearTimeout(state._focusRingTimer);
+          state._focusRingTimer = setTimeout(() => {
+            ring.hidden = true;
+            ring.classList.remove('contract');
+          }, 500);
+        }
+        try {
+          const vTrack = state.stream && state.stream.getVideoTracks ? state.stream.getVideoTracks()[0] : null;
+          if (vTrack) applyOptimalCameraConstraints(vTrack, { refocus: true, torch: state.torchOn });
+        } catch (e) {}
+      }, { passive: true });
+    }
+
     renderBatchBar();
     return rootEl;
   }
@@ -1811,6 +1973,8 @@
     const bd = $('tcgScanBackdropCanvas');
     if (!bd) return;
     bd.hidden = true;
+    const retCleared = $('tcgScanReticle');
+    if (retCleared && state.scanMode !== 'multi') retCleared.hidden = false;
     try {
       const bctx = bd.getContext('2d');
       if (bctx) bctx.clearRect(0, 0, bd.width, bd.height);
@@ -1832,6 +1996,8 @@
       bd.height = img.naturalHeight || 560;
       bd.getContext('2d').drawImage(img, 0, 0);
       bd.hidden = false;
+      const retFrozen = $('tcgScanReticle');
+      if (retFrozen) retFrozen.hidden = true;
     };
     img.src = dataUrl;
   }
@@ -1888,6 +2054,8 @@
     if (fill) fill.style.width = state.stabilityPct + '%';
     if (txt) txt.textContent = state.stabilityPct + ' %';
     if (ret) ret.classList.toggle('stable', state.stabilityPct >= 75);
+    const beamEl = $('tcgScanBeam');
+    if (beamEl) beamEl.classList.toggle('active', Boolean(state.autoCapture || state.identifying));
   }
 
   async function applyOptimalCameraConstraints(vTrack, opts = {}) {
