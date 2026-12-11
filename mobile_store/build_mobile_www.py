@@ -1753,6 +1753,7 @@ MOBILE_BRIDGE_SHIM = """<script>
               // le pool local — les candidats passent par la meme evaluateCandidate et la meme doctrine.
           const offlineHits = (window.TCGPerf && typeof window.TCGPerf.lookupOfflineFast === 'function')
             ? window.TCGPerf.lookupOfflineFast({
+                universe: detectedUniverse || '',
                 codes: explicitCodes,
                 numHead: (fracList[0] ? normNumPart(fracList[0].split('/')[0]) : (standaloneNum || '')),
                 query: querySpec.idWords.slice(0, 3).join(' '),
@@ -2419,7 +2420,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                 const mapToPhoto = (bx) => useCardBox
                   ? { x: Number(cb.x0) + bx.x * cbW, y: Number(cb.y0) + bx.y * cbH, w: bx.w * cbW, h: bx.h * cbH }
                   : bx;
-                const loadedCands = (await Promise.all(candidatesWithImg.slice(0, 48).map(async cand => {
+                const loadedCands = (await Promise.all(candidatesWithImg.slice(0, 72).map(async cand => {
                   try {
                     const im = await loadIm(cand.imgUrl);
                     return { cand, im, rw: im.naturalWidth || im.width, rh: im.naturalHeight || im.height };
@@ -2667,7 +2668,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                         { x: 0.08, y: 0.10, w: 0.84, h: 0.42 },
                         0.46,
                         0.07,
-                        { x: 0.06, y: 0.08, w: 0.88, h: 0.82 }
+                        { x: 0.06, y: 0.08, w: 0.88, h: 0.72 }
                       );
                       if (visPromo) {
                         const d = await nfGet(`https://api.tcgdex.net/v2/${promoLg}/cards/${encodeURIComponent(visPromo.cand.sb.id)}`);
@@ -2687,14 +2688,21 @@ MOBILE_BRIDGE_SHIM = """<script>
                   try {
                     const vSearchFr = querySpec.idWords.slice(0, 2).join(' ');
                     const vSearchEn = toEnPokemonQuery(querySpec.idWords.slice(0, 2));
+                    const vModSuffix = (querySpec.mods && querySpec.mods.length) ? ' ' + querySpec.mods.slice(0, 1).join(' ') : '';
                     let stubsV = [];
                     let lgV = tryLangs[0];
                     for (const lgTry of tryLangs) {
-                      const qV = (lgTry === 'en' && vSearchEn) ? vSearchEn : vSearchFr;
-                      if (!qV || qV.length < 3) continue;
-                      const stubArr = await nfGet(`https://api.tcgdex.net/v2/${lgTry}/cards?pagination:itemsPerPage=48&name=${encodeURIComponent('like:' + qV)}`);
-                      const validV = (Array.isArray(stubArr) ? stubArr : []).filter(sv => sv && sv.id && sv.image);
-                      if (validV.length >= 2) { stubsV = validV; lgV = lgTry; break; }
+                      const qBaseV = (lgTry === 'en' && vSearchEn) ? vSearchEn : vSearchFr;
+                      if (!qBaseV || qBaseV.length < 3) continue;
+                      // D abord la requete affinee par le mod (dracaufeu ex, noctali vmax...) qui cible
+                      // directement les cartes modernes, puis repli sur la requete large.
+                      for (const qV of (vModSuffix ? [qBaseV + vModSuffix, qBaseV] : [qBaseV])) {
+                        if (!qV || qV.trim().length < 3) continue;
+                        const stubArr = await nfGet(`https://api.tcgdex.net/v2/${lgTry}/cards?pagination:itemsPerPage=120&name=${encodeURIComponent('like:' + qV)}`);
+                        const validV = (Array.isArray(stubArr) ? stubArr : []).filter(sv => sv && sv.id && sv.image);
+                        if (validV.length >= 2) { stubsV = validV; lgV = lgTry; break; }
+                      }
+                      if (stubsV.length >= 2) break;
                     }
                     window.__visDbg = { step: 'stubs', n: stubsV.length, lgV };
                     if (stubsV.length >= 2) {
@@ -2704,7 +2712,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                         { x: 0.08, y: 0.10, w: 0.84, h: 0.42 },
                         0.52,
                         0.09,
-                        { x: 0.06, y: 0.08, w: 0.88, h: 0.82 }
+                        { x: 0.06, y: 0.08, w: 0.88, h: 0.72 }
                       );
                       if (visHit) {
                         const d = await nfGet(`https://api.tcgdex.net/v2/${lgV}/cards/${encodeURIComponent(visHit.cand.sb.id)}`);
@@ -2759,10 +2767,21 @@ MOBILE_BRIDGE_SHIM = """<script>
                   }
                 }
                 // Secours Magic 2 : si le footer noir est illisible mais le nom est lu, arbitrer les éditions via l'artwork Scryfall
-                if (!sfHit && detectedUniverse === 'MTG' && args[0] && String(args[0]).startsWith('data:image/') && querySpec.idWords.length) {
+                if (!sfHit && (detectedUniverse === 'MTG' || onlineEvaluated.some(x => x.card && x.card.tcg === 'MTG')) && args[0] && String(args[0]).startsWith('data:image/') && querySpec.idWords.length) {
                   const qMtg = querySpec.idWords.slice(0, 3).join(' ');
                   const sfList = await nfGet(`https://api.scryfall.com/cards/search?q=${encodeURIComponent(qMtg)}&include_multilingual=true&unique=prints`);
-                  const prints = ((sfList && sfList.data) || []).filter(c => c && (c.image_uris || (c.card_faces && c.card_faces[0] && c.card_faces[0].image_uris)));
+                  const printsRaw = ((sfList && sfList.data) || []).filter(c => c && (c.image_uris || (c.card_faces && c.card_faces[0] && c.card_faces[0].image_uris)));
+                  // Dedupe multilingue : 8 traductions du meme artwork s annulent mutuellement sur la marge
+                  // visuelle — une carte par illustration, priorite a la langue detectee puis a l anglais.
+                  const illSeen = new Map();
+                  for (const c of printsRaw) {
+                    const kIll = c.illustration_id || ((c.set || '') + '|' + (c.collector_number || ''));
+                    const curIll = illSeen.get(kIll);
+                    if (!curIll) { illSeen.set(kIll, c); continue; }
+                    const lScore = x => (sfLang && x.lang === sfLang) ? 2 : (x.lang === 'en' ? 1 : 0);
+                    if (lScore(c) > lScore(curIll)) illSeen.set(kIll, c);
+                  }
+                  const prints = Array.from(illSeen.values());
                   if (prints.length === 1) {
                     sfHit = prints[0];
                   } else if (prints.length >= 2) {
@@ -2775,7 +2794,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                       { x: 0.08, y: 0.12, w: 0.84, h: 0.41 },
                       0.50,
                       0.08,
-                      { x: 0.05, y: 0.07, w: 0.90, h: 0.86 }
+                      { x: 0.06, y: 0.08, w: 0.88, h: 0.72 }
                     );
                     if (visMtg) { sfHit = visMtg.cand.cardObj; sfHit.__viaVisual = true; }
                   }
@@ -3134,7 +3153,7 @@ MOBILE_BRIDGE_SHIM = """<script>
           const isExactEditionConfirmed = Boolean(
             isManualQuery ||
             (topEv.hasStrongNumberProof && !topEv.mechConflict && !topEv.editionHintMissing) ||
-            (distinctEditions.size === 1 && multipleUniverses.size === 1 && !topEv.numberConflict && !topEv.mechConflict && !topEv.editionHintMissing && candCoverRatio >= 0.6)
+            (distinctEditions.size === 1 && multipleUniverses.size === 1 && allEvaluated.length >= 2 && !topEv.numberConflict && !topEv.mechConflict && !topEv.editionHintMissing && candCoverRatio >= 0.6)
           );
 
           // Preuve visuelle décisive : le visuel ne peut confirmer que s'il n'existe AUCUNE lecture
@@ -4002,10 +4021,19 @@ def build():
     if '</head>' in html:
         html = html.replace('</head>', watch_meta_script + MOBILE_BRIDGE_SHIM + '\n</head>', 1)
     scripts = []
+    # Modules JS externalises dans www/ : le WebView met en cache le bytecode V8 compile des scripts
+    # externes (les scripts inline sont reparses a chaque demarrage a froid). Meme ordre exact,
+    # synchrones (ni defer ni async) donc semantique d execution identique a l inline, avant V11_UI_PATCH.
+    # Fichier manquant ou contenu binaire = echec du build (un bundle incomplet ne doit pas exister).
     for js_name in ('tcg_perf_cache.js', 'tcg_pdf.js', 'tcg_sealed.js', 'tcg_scan.js', 'tcg_grading.js', 'tcg_watch.js'):
         p = ROOT / js_name
-        if p.is_file():
-            scripts.append('<script>\n' + p.read_text(encoding='utf-8') + '\n</script>')
+        if not p.is_file():
+            raise FileNotFoundError(f'module JS requis absent : {js_name}')
+        content = p.read_text(encoding='utf-8')
+        if '\x00' in content or len(content) < 1000:
+            raise ValueError(f'{js_name} : contenu inattendu (tronque ou binaire)')
+        (www_dir / js_name).write_text(content, encoding='utf-8')
+        scripts.append(f'<script src="./{js_name}"></script>')
     scripts.append(V11_UI_PATCH)
 
     if '</body>' in html:

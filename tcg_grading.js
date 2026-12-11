@@ -926,7 +926,7 @@
     return a.map(v => v[8]);
   }
 
-  function warp(srcCanvas, quad, targetRatio) {
+  function warp(srcCanvas, quad, targetRatio, maxWidth) {
     const cardRatio = targetRatio || RATIO;
     const top = Math.hypot(quad[1][0] - quad[0][0], quad[1][1] - quad[0][1]);
     const bot = Math.hypot(quad[2][0] - quad[3][0], quad[2][1] - quad[3][1]);
@@ -936,7 +936,7 @@
     if (top < 40 || bot < 40 || side < 55) {
       throw new Error('Zone sélectionnée trop petite pour extraire la carte.');
     }
-    const width = clamp(Math.round(Math.min((top + bot) / 2, side * cardRatio)), 180, 680);
+    const width = clamp(Math.round(Math.min((top + bot) / 2, side * cardRatio)), 180, maxWidth || 680);
     const height = Math.round(width / cardRatio);
     const sctx = srcCanvas.getContext('2d', {willReadFrequently: true});
     const src = sctx.getImageData(0, 0, srcCanvas.width, srcCanvas.height), sd = src.data;
@@ -4992,7 +4992,7 @@
         clamp(cx + (x - cx) * 1.065, 0, sw - 1),
         clamp(cy + (y - cy) * 1.065, 0, sh - 1)
       ]);
-      const warped = warp(bounded.canvas, paddedQuad, cardRatio);
+      const warped = warp(bounded.canvas, paddedQuad, cardRatio, 1280);
       const outUrl = warped.canvas.toDataURL('image/jpeg', 0.93);
       const outW = warped.width, outH = warped.height;
       releaseCanvas(warped.canvas);
