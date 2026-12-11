@@ -2,7 +2,7 @@
 
 Exécution : python -B mobile_store/build_mobile_www.py
 - Assemble `tcg_ui.html` avec les modules JS V12.5 (`tcg_pdf.js`, `tcg_sealed.js`, `tcg_scan.js`,
-  `tcg_grading.js`, `tcg_watch.js`, `tcg_trade.js`) et un adaptateur autonome `CapacitorStorage` hors-ligne.
+  `tcg_grading.js`, `tcg_seller_card.js`, `tcg_watch.js`, `tcg_trade.js`, `tcg_design_system.js`) et un adaptateur autonome `CapacitorStorage` hors-ligne.
 - Exporte le snapshot statique Store-safe `catalog_snapshot_store.json`.
 - Vérifie l'absence totale de marques tierces de certification.
 """
@@ -4058,7 +4058,7 @@ def build():
     # externes (les scripts inline sont reparses a chaque demarrage a froid). Meme ordre exact,
     # synchrones (ni defer ni async) donc semantique d execution identique a l inline, avant V11_UI_PATCH.
     # Fichier manquant ou contenu binaire = echec du build (un bundle incomplet ne doit pas exister).
-    for js_name in ('tcg_perf_cache.js', 'tcg_pdf.js', 'tcg_sealed.js', 'tcg_scan.js', 'tcg_grading.js', 'tcg_watch.js', 'tcg_trade.js'):
+    for js_name in ('tcg_perf_cache.js', 'tcg_design_system.js', 'tcg_pdf.js', 'tcg_sealed.js', 'tcg_scan.js', 'tcg_grading.js', 'tcg_seller_card.js', 'tcg_watch.js', 'tcg_trade.js'):
         p = ROOT / js_name
         if not p.is_file():
             raise FileNotFoundError(f'module JS requis absent : {js_name}')
