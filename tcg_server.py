@@ -759,9 +759,9 @@ def build_html_ui(session_token='', force_http_bridge=False):
     if '</head>' in raw_html:
         raw_html = raw_html.replace('</head>', token_script + '</head>', 1)
     if '</body>' in raw_html:
-        # Injection V12 dans l'ordre strict : tcg_pdf.js, tcg_sealed.js, tcg_scan.js, tcg_grading.js, tcg_watch.js, puis V11_UI_PATCH.
+        # Injection V12 dans l'ordre strict : tcg_pdf.js, tcg_sealed.js, tcg_scan.js, tcg_grading.js, tcg_watch.js, tcg_trade.js, puis V11_UI_PATCH.
         injected_scripts = []
-        for js_name in ('tcg_pdf.js', 'tcg_sealed.js', 'tcg_scan.js', 'tcg_grading.js', 'tcg_watch.js'):
+        for js_name in ('tcg_pdf.js', 'tcg_sealed.js', 'tcg_scan.js', 'tcg_grading.js', 'tcg_watch.js', 'tcg_trade.js'):
             js_path = BASE_DIR / js_name
             if js_path.is_file():
                 injected_scripts.append('<script>\n' + js_path.read_text(encoding='utf-8') + '\n</script>')
@@ -791,7 +791,7 @@ def start_local_server(bridge, port=8765, ports=None):
         try:
             mt = sum(
                 (BASE_DIR / fn).stat().st_mtime_ns
-                for fn in ('tcg_ui.html', 'tcg_pdf.js', 'tcg_sealed.js', 'tcg_scan.js', 'tcg_grading.js', 'tcg_watch.js')
+                for fn in ('tcg_ui.html', 'tcg_pdf.js', 'tcg_sealed.js', 'tcg_scan.js', 'tcg_grading.js', 'tcg_watch.js', 'tcg_trade.js')
                 if (BASE_DIR / fn).is_file()
             )
         except OSError:

@@ -65,6 +65,7 @@ Une ligne `FAIL` qui affiche une mauvaise carte en mode `online_verified` ou `mo
 | `tcg_ui.html` | Toute l'interface (HTML + CSS + JS). Surcharges d'accessibilité dans `<style id="tcgMobileA11yOverrides">` |
 | `tcg_scan.js` | Scanner : caméra, capture, OCR, analyse du texte, fiche de résultat |
 | `tcg_grading.js` | Gradation optique |
+| `tcg_trade.js` | Bourse d'échange tricolore : état des lots, verdict, picker, panneau rapide. Extraite de `tcg_ui.html` ; chargée après `tcg_watch.js`. Le markup de la vue reste dans `tcg_ui.html`, l'affiche/QR salon aussi (closure imbriquée) |
 | `mobile_store/build_mobile_www.py` | Assemble le bundle mobile. Contient `MOBILE_BRIDGE_SHIM` = moteur mobile (stockage, recherche, identification) |
 | `mobile_store/android/.../MainActivity.java` | Pont natif : OCR ML Kit (`recognizeTextBase64`, `recognizeTextBase64Async`) |
 | `mobile_store/pokemon_set_index.json` | Index des 224 extensions Pokémon (total officiel + abréviation imprimée). Généré par `tools/build_set_index.py` |
