@@ -572,3 +572,33 @@ du deskew : elles sont la correction de la cause racine documentee en 5octies.
 - Banc net : **16/16** | no-number : **5/16** (zero faux positif) | degrade : **5/16** (4/4 MTG)
 - Regression : **39/39** | check_js : bad: 0
 - Nuance connue inchangee : Sheoldred impression francaise en degrade (meme carte/set/numero).
+
+## 5decies-bis. Option A — couche performance « app payante » (2026-12-11)
+
+### Integre et valide
+- `tcg_perf_cache.js` (NOUVEAU, racine) charge en premier dans le bundle. Patchs locaux ajoutes :
+  clone systematique anti-mutation croisee + acces granulaire `cacheGetJson`/`cachePutJson`.
+- Cache API write-through sur `getJson` et `nfGet` (TTL 10 min) : le reseau garde le budget de scan
+  d origine (AbortSignal 4.8s/6.5s), seuls les hits court-circuitent — zero changement hors hit.
+  Preuve sonde : 122 entrees apres 16 scans de banc, round-trip OK, clone-safety OK.
+- Catalogue hors-ligne : hits `lookupOfflineFast` fusionnes dans `localPool` AVANT `evaluateCandidate`
+  (doctrine inchangee — memes validations) ; URL injectee via `mobile_store/offline_catalog_url.txt`
+  (optionnel, no-op tant que non deploye). Generer avec `--limit-per-universe` puis heberger le .gz.
+- `CardFlashAnalyzer.java` place dans l arbre natif : COMPILE mais NON cable (voir ci-dessous).
+
+### Decisions et ecarts par rapport au guide externe
+- `tcg_grading_ev.js` NON integre : redondant — analyzeBackColorimetryLab + computeProbabilisticGradingEV
+  sont deja dans tcg_grading.js depuis la V5. L esc() suspect du collage etait un artefact de copie ;
+  le fichier reel est correct (vraies entites HTML), tout comme escapeText en production.
+- Miniatures + cache FX faits en direct dans le shim (commit 1040d7a) plutot que via le module —
+  sondes dediees probe_thumbs/probe_thumbs_migration.
+- TTL cache fixe a 10 min (pas 30) : compromis fraicheur des prix / hits reseau.
+
+### Batch 3 differe honnetement — cablage natif CardFlashAnalyzer
+Le guide estimait ~15 lignes ; la realite est un chantier : la grille luma existante ne couvre que la ROI
+centrale (25-75% x, 20-80% y) — il faut remapper les coords du quad, ECRIRE le rendu polygone dans
+ReticleOverlayView (setLiveQuad n existe pas), et construire la capture paire flash/sans-flash.
+Verification impossible sur emulateur (camera virtuelle) — a faire en session dediee avec le S25.
+
+### Mesures
+- Regression 39/39 | banc net 16/16 | check_js bad: 0 | build gradle OK (CardFlashAnalyzer compile)

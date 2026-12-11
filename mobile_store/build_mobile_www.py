@@ -1749,7 +1749,17 @@ MOBILE_BRIDGE_SHIM = """<script>
           };
 
           // 1. Recherche dans le pool local (collection + snapshot 12 univers)
-          const localPool = [...(st.items || []), ...(__snapCache.cards || [])];
+          // Catalogue hors-ligne (IndexedDB, index inverse O(1)) : pre-filtre rapide qui rejoint
+              // le pool local — les candidats passent par la meme evaluateCandidate et la meme doctrine.
+          const offlineHits = (window.TCGPerf && typeof window.TCGPerf.lookupOfflineFast === 'function')
+            ? window.TCGPerf.lookupOfflineFast({
+                codes: explicitCodes,
+                numHead: (fracList[0] ? normNumPart(fracList[0].split('/')[0]) : (standaloneNum || '')),
+                query: querySpec.idWords.slice(0, 3).join(' '),
+                limit: 14
+              })
+            : [];
+          const localPool = [...(st.items || []), ...(__snapCache.cards || []), ...offlineHits];
           const seenMob = new Set();
           const localEvaluated = [];
           if (querySpec.idWords.length || explicitCodes.length) {
@@ -1836,12 +1846,25 @@ MOBILE_BRIDGE_SHIM = """<script>
               const tcgLang = detLang === 'jp' ? 'ja' : (['fr', 'es', 'de'].includes(detLang) ? detLang : 'fr');
               const enc = encodeURIComponent;
               const sig = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(4800) : undefined;
-              const getJson = async url => {
+              const getJsonNet = async url => {
                 try {
                   const resp = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: sig });
                   return resp.ok ? await resp.json() : null;
                 } catch (e) { return null; }
               };
+              // Cache API write-through (TTL 10 min) : le reseau garde le budget de scan d origine,
+              // seuls les hits court-circuitent — comportement hors hit strictement identique.
+              const getJson = (window.TCGPerf && typeof window.TCGPerf.cacheGetJson === 'function')
+                ? async url => {
+                    try {
+                      const hit = await window.TCGPerf.cacheGetJson(url, 600000);
+                      if (hit != null) return hit;
+                      const d = await getJsonNet(url);
+                      if (d != null) window.TCGPerf.cachePutJson(url, d);
+                      return d;
+                    } catch (e) { return getJsonNet(url); }
+                  }
+                : getJsonNet;
               const rateP = (async () => {
                 const FX_KEY = 'tcg_fx_usd_eur_v1';
                 try {
@@ -2272,9 +2295,20 @@ MOBILE_BRIDGE_SHIM = """<script>
           if (!hasExactLocal && !isManualQuery && !expectedCard) {
             try {
               const nfSig = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(6500) : undefined;
-              const nfGet = async url => {
+              const nfGetNet = async url => {
                 try { const r = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: nfSig }); return r.ok ? await r.json() : null; } catch (e) { return null; }
               };
+              const nfGet = (window.TCGPerf && typeof window.TCGPerf.cacheGetJson === 'function')
+                ? async url => {
+                    try {
+                      const hit = await window.TCGPerf.cacheGetJson(url, 600000);
+                      if (hit != null) return hit;
+                      const d = await nfGetNet(url);
+                      if (d != null) window.TCGPerf.cachePutJson(url, d);
+                      return d;
+                    } catch (e) { return nfGetNet(url); }
+                  }
+                : nfGetNet;
               const nfCompact = v => normMob(v).replace(/[^a-z0-9]/g, '');
               const NF_MECH = new Set(['ex', 'gx', 'v', 'vmax', 'vstar', 'break', 'lv', 'niv', 'x', 'union', 'star', 'delta', 'prime', 'legend']);
               const nfKey = nm => {
@@ -3957,11 +3991,18 @@ def build():
         uni_url = uni_url_file.read_text(encoding='utf-8').strip()
         if uni_url.startswith('https://'):
             watch_meta_script += f'<script>window.__TCG_UNIFIED_RESOLVER_URL__ = {json.dumps(uni_url)};</script>\n'
+    # URL du catalogue hors-ligne IndexedDB (R2 / GitHub Pages) — mobile_store/offline_catalog_url.txt
+    cat_url = ''
+    cat_file = ROOT / 'mobile_store' / 'offline_catalog_url.txt'
+    if cat_file.is_file():
+        cat_url = cat_file.read_text(encoding='utf-8').strip()
+    if cat_url.startswith('https://'):
+        watch_meta_script += f'<script>window.__TCG_OFFLINE_CATALOG_URL__ = {json.dumps(cat_url)};</script>\n'
     # Injecte le shim mobile AVANT le script principal de tcg_ui.html pour éviter tout fetch('/api/...') sur Capacitor.
     if '</head>' in html:
         html = html.replace('</head>', watch_meta_script + MOBILE_BRIDGE_SHIM + '\n</head>', 1)
     scripts = []
-    for js_name in ('tcg_pdf.js', 'tcg_sealed.js', 'tcg_scan.js', 'tcg_grading.js', 'tcg_watch.js'):
+    for js_name in ('tcg_perf_cache.js', 'tcg_pdf.js', 'tcg_sealed.js', 'tcg_scan.js', 'tcg_grading.js', 'tcg_watch.js'):
         p = ROOT / js_name
         if p.is_file():
             scripts.append('<script>\n' + p.read_text(encoding='utf-8') + '\n</script>')
