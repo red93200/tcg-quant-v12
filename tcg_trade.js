@@ -92,6 +92,48 @@ function tradeSafeFallbackImg(c) {
   );
 }
 
+function tradeFindWishlistMatch(card) {
+  if (!card) return null;
+  const items = (typeof data !== 'undefined' && data && Array.isArray(data.items)) ? data.items : [];
+  const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const cTcg = norm(card.tcg || 'Pokemon');
+  const cName = norm(card.full_name || card.name || '');
+  const cNum = norm(String(card.card_num || '').split('/')[0]);
+  if (!cName && !cNum) return null;
+  return items.find(it => {
+    if (!it || (it.record_kind !== 'watch' && it.status !== 'watch')) return false;
+    if (card.entry_id && String(it.entry_id) === String(card.entry_id)) return true;
+    const iTcg = norm(it.tcg || 'Pokemon');
+    if (cTcg && iTcg && cTcg !== iTcg) return false;
+    const iName = norm(it.full_name || '');
+    const iNum = norm(String(it.card_num || '').split('/')[0]);
+    if (cNum && iNum && cNum === iNum && (!cName || !iName || iName.includes(cName.slice(0, 6)) || cName.includes(iName.slice(0, 6)))) return true;
+    return Boolean(cName && iName && cName === iName);
+  }) || null;
+}
+
+function tradeFallbackSvgDataUri(c) {
+  if (typeof getFallbackSvgForItem === 'function') {
+    try {
+      const s = getFallbackSvgForItem(c);
+      if (s && String(s).startsWith('data:image/')) return s;
+    } catch (e) {}
+  }
+  const title = String((c && c.full_name) || 'Carte').slice(0, 18).replace(/[<>&"]/g, '');
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 126"><rect x="2" y="2" width="86" height="122" rx="8" fill="#182032" stroke="#D8A24A" stroke-width="2"/><text x="45" y="66" text-anchor="middle" fill="#F1ECE1" font-size="9" font-family="sans-serif">${title}</text></svg>`
+  );
+}
+
+async function _loadCardThumbForCanvas(pub) {
+  const primary = tradeSafeFallbackImg(pub);
+  const im = await _loadImgForCanvas(primary);
+  if (im) return im;
+  const svgFb = tradeFallbackSvgDataUri(pub);
+  if (svgFb && svgFb !== primary) return await _loadImgForCanvas(svgFb);
+  return null;
+}
+
 function tradeBuildCardmarketUrl(card) {
   const c = card || {};
   const slug = CARDMARKET_GAME_SLUGS[c.tcg] || 'Pokemon';
@@ -1700,6 +1742,9 @@ function renderTradeLotGroupHtml(grp, side) {
     ? `<span class="small muted" style="font-size:10.5px;font-weight:750">Stock ${usedCnt}/${maxStock}</span>`
     : '';
   const idxCsv = grp.indices.join(',');
+  const wishPill = (side === 'get' && tradeFindWishlistMatch(c))
+    ? `<span class="tcg-trade-wish-pill" style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:900;background:color-mix(in srgb,var(--patina,#10b981) 20%,var(--panel));color:var(--patina,#10b981);border:1px solid var(--patina,#10b981)">♥ Wishlist</span>`
+    : '';
 
   const priceBlock = isEditing
     ? `<div class="tcg-trade-price-edit-group">
@@ -1728,6 +1773,7 @@ function renderTradeLotGroupHtml(grp, side) {
               <button type="button" data-dup-line="${side}:${idx}" ${canInc ? '' : 'disabled'} title="Ajouter 1 exemplaire" aria-label="Ajouter un exemplaire">+</button>
             </div>
             ${stockChip}
+            ${wishPill}
           </div>
         </div>
         ${priceBlock}
@@ -2358,7 +2404,7 @@ async function buildFacePngDataUrl() {
       _canvasRoundRect(ctx, colX + 18, y, colW - 36, 102, 14);
       ctx.fill();
 
-      const im = await _loadImgForCanvas(tradeSafeFallbackImg(pub));
+      const im = await _loadCardThumbForCanvas(pub);
       if (im) {
         try { ctx.drawImage(im, colX + 30, y + 11, 58, 80); } catch (e) {}
       }
@@ -2593,6 +2639,7 @@ function openConfirmTradeModal() {
 
   const s = _tradeLastSummary;
   const ownedGiveCount = s.giveEntries.filter(e => tradeOwnedStockForId(e.id) != null).length;
+  const wishMatches = s.getEntries.map(e => ({ e, w: tradeFindWishlistMatch(e.card) })).filter(x => x.w);
   const binders = Array.from(new Set(['Principal', 'À échanger', 'Deck / Jeu', ...((typeof data !== 'undefined' && data && Array.isArray(data.binders)) ? data.binders : [])])).filter(Boolean);
 
   const backdrop = document.createElement('div');
@@ -2638,6 +2685,10 @@ function openConfirmTradeModal() {
           <input type="checkbox" id="tcgConfirmSyncGet" ${s.getEntries.length > 0 ? 'checked' : 'disabled'} style="width:20px;height:20px">
           <span>Ajouter les ${s.getEntries.length} carte(s) reçue(s) dans mon classeur</span>
         </label>
+        ${wishMatches.length ? `<label style="display:flex;align-items:center;gap:10px;min-height:38px;cursor:pointer">
+          <input type="checkbox" id="tcgConfirmSyncWish" checked style="width:20px;height:20px">
+          <span>Retirer les ${wishMatches.length} carte(s) acquise(s) de ma Wishlist</span>
+        </label>` : ''}
       </div>
 
       <div class="flex wrap" style="gap:8px">
@@ -2658,6 +2709,7 @@ function openConfirmTradeModal() {
     const targetBinder = String($('tcgConfirmBinderSel')?.value || 'Principal').trim() || 'Principal';
     const doGive = Boolean($('tcgConfirmSyncGive')?.checked);
     const doGet = Boolean($('tcgConfirmSyncGet')?.checked);
+    const doWish = Boolean($('tcgConfirmSyncWish') && $('tcgConfirmSyncWish').checked);
     tradeState.partnerName = partner;
 
     try {
@@ -2698,6 +2750,12 @@ function openConfirmTradeModal() {
           payload.record_kind = 'collection';
           payload.status = 'owned';
           latestSnap = await api('quick_action_card', payload, 'collection');
+        }
+      }
+
+      if (doWish && typeof api === 'function') {
+        for (const x of wishMatches) {
+          try { latestSnap = await api('delete_collection_card', Number(x.w.entry_id)); } catch (e) {}
         }
       }
 
@@ -2925,13 +2983,16 @@ function renderTradePickerSheetList() {
     const stockBadge = stockN != null
       ? `<span class="small muted" style="font-size:10.5px"> · Stock ${Math.max(0, stockN - usedN)}/${stockN}</span>`
       : '';
+    const wishPickBadge = (_tradePickSide === 'get' && tradeFindWishlistMatch(c))
+      ? ' <span class="tcg-trade-wish-pill" style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:900;background:color-mix(in srgb,var(--patina,#10b981) 20%,var(--panel));color:var(--patina,#10b981);border:1px solid var(--patina,#10b981)">♥ Wishlist</span>'
+      : '';
     return `
       <button type="button" class="binder-pick-row" data-tp-id="${esc(String(c.entry_id))}" style="min-height:54px;padding:8px 10px">
         <div class="flex" style="gap:9px;min-width:0;flex:1">
           <img src="${esc(imgSrc)}" alt="" style="width:34px;height:46px;object-fit:contain;border-radius:5px;background:var(--panel);flex-shrink:0">
           <div style="min-width:0;text-align:left">
             <div style="font-weight:800;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.full_name || 'Carte')}</div>
-            <div class="small muted">${esc(c.set_name || '')} · #${esc(c.card_num || '—')}${stockBadge}</div>
+            <div class="small muted">${esc(c.set_name || '')} · #${esc(c.card_num || '—')}${stockBadge}${wishPickBadge}</div>
           </div>
         </div>
         <strong class="mono" style="font-size:13px;color:var(--accent)">${fmtMoney(px)}</strong>
@@ -3160,7 +3221,8 @@ mountTradeStudioChrome();
 window.refreshTradeSelectors = refreshTradeSelectors;
 window.renderTradeVerdict = renderTradeVerdict;
 window.TCGTrade = {
-  version: 'trade-studio-3.1',
+  version: 'trade-studio-3.2',
+  findWishlistMatch: tradeFindWishlistMatch,
   openPicker: openTradePickerSheet,
   openFaceToFace: openFaceToFaceModal,
   openConfirm: openConfirmTradeModal,

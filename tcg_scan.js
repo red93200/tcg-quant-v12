@@ -4066,7 +4066,7 @@
           return `
             <details class="tcg-scan-accordion" style="margin-top:2px;border:1.5px solid #D9CFBA;border-radius:12px;background:#FBF7EE;padding:6px 11px">
               <summary style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;font-size:12px;font-weight:800;color:#1E2238;list-style:none">
-                <span>⚡ Mode Brocante / Salon Express</span>
+                <span>⚡ Achat rapide</span>
                 ${statusHtml}
               </summary>
               <div id="tcgScanBrocanteExpressBox" style="padding-top:8px;margin-top:6px;border-top:1px dashed #D9CFBA;display:flex;flex-direction:column;gap:7px">
