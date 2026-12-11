@@ -32,6 +32,7 @@ DEFAULT_INTERVAL_SEC = 300
 MAX_INTERVAL_SEC = 86400
 DOMAIN_COOLDOWN_SEC = 45
 RE_ALERT_COOLDOWN_SEC = 3600
+RE_ALERT_REBOUND_SEC = 1200  # anti-rebond : pas de re-alertes rapprochees sauf baisse de prix
 
 VALID_EVENT_TYPES = ('release', 'presale', 'raffle', 'queue')
 VALID_PUSH_PROVIDERS = ('local', 'ntfy', 'discord', 'pushover', 'webhook')
@@ -797,6 +798,12 @@ def parse_product_page(html_text, url, msrp_eur, max_price_eur=None, strict_20pc
         if m_cur:
             currency = m_cur.group(1).upper()
 
+    # Borne anti-bruit : un prix extrait par regex hors [45 %, 300 %] du PPC est presque
+    # toujours un seuil de livraison offerte ou une mention marketing — on l'ignore.
+    if raw_price is not None and msrp > 0 and best_offer is None:
+        if raw_price < msrp * 0.45 or raw_price > msrp * 3.0:
+            raw_price = None
+
     price_eur = None
     if raw_price is not None:
         rate = _CURRENCY_SAFE_EUR.get(currency, 1.0)
@@ -879,13 +886,15 @@ def parse_product_page(html_text, url, msrp_eur, max_price_eur=None, strict_20pc
         is_preorder = True
 
     if in_stock is None:
-        if has_preorder_open or has_positive:
+        # Priorite a la rupture explicite de la fiche : les blocs « Produits similaires »
+        # contiennent souvent des boutons « Ajouter au panier » sans rapport avec l'article surveille.
+        if has_negative:
+            in_stock = False
+            out_stock = True
+        elif has_preorder_open or has_positive:
             in_stock = True
         elif has_coming_soon:
             in_stock = False
-        elif has_negative:
-            in_stock = False
-            out_stock = True
 
     markup_pct = round(((price_eur / msrp) - 1.0) * 100.0, 1) if (price_eur is not None and msrp > 0) else None
     site_meta = match_curated_site(url)
@@ -1607,9 +1616,24 @@ class WatchManager:
         should_dispatch = False
         if parsed['should_alert']:
             last_alert_dt = _parse_iso_dt(target.get('last_alert_at'))
+            # Baisse de prix réelle sur une disponibilité déjà connue : déroge à l'anti-rebond.
+            price_drop = False
+            try:
+                prev_price = target.get('last_price_eur')
+                price_drop = (
+                    parsed['price_eur'] is not None and prev_price is not None
+                    and float(parsed['price_eur']) < float(prev_price) - 0.009
+                )
+            except (TypeError, ValueError):
+                price_drop = False
             # Notification UNIQUEMENT lors du passage réel en disponibilité / ouverture précommande (zéro notification périodique répétitive)
-            if prev_status != new_status or last_alert_dt is None:
+            if prev_status != new_status or last_alert_dt is None or price_drop:
                 should_dispatch = True
+                # Anti-rebond 20 min : un statut qui clignote (stock → rupture → stock) ne re-notifie pas.
+                if last_alert_dt is not None and not price_drop:
+                    age_sec = (datetime.now(timezone.utc) - last_alert_dt).total_seconds()
+                    if age_sec < RE_ALERT_REBOUND_SEC:
+                        should_dispatch = False
 
         is_preorder_alert = (new_status == 'precommande_ok_prix_valide')
         push_res = None

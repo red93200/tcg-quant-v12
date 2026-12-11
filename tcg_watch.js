@@ -820,7 +820,7 @@
     }
     if (hint) {
       hint.textContent = st === 'granted'
-        ? 'Notifications Android autorisées — vous serez prévenu même application fermée.'
+        ? 'Notifications autorisées — rappels de sorties programmés même écran éteint ; veilles restock actives pendant que l’app est ouverte.'
         : (st === 'denied'
           ? 'Permission refusée : autorisez les notifications dans les réglages Android de l’app.'
           : (st === 'unavailable'
@@ -864,6 +864,65 @@
         }
       }
     } catch (e) {}
+  }
+
+  // ═══ Rappels de sorties réellement programmés (LocalNotifications.schedule) ═══
+  // IDs déterministes dérivés de l'événement — annulation fiable sans état persistant.
+  function watchEventNotifIds(ev) {
+    const base = 70000000 + (Number(ev.id) % 100000) * 10;
+    const offsets = String(ev.remind_offsets || '1440,60,15').split(',')
+      .map(s => parseInt(s, 10)).filter(n => Number.isFinite(n) && n > 0);
+    return offsets.slice(0, 8).map((off, i) => ({ id: base + i, offsetMin: off }));
+  }
+
+  async function scheduleWatchEventReminders(ev) {
+    const ln = localNotifPlugin();
+    if (!ln || typeof ln.schedule !== 'function' || !ev || !ev.event_at) return false;
+    try {
+      const perm = await ensureLocalNotifPermission();
+      if (perm !== 'granted') return false;
+      const evMs = new Date(ev.event_at).getTime();
+      if (!Number.isFinite(evMs) || evMs <= Date.now()) return false;
+      const nowMs = Date.now();
+      const typeLbl = { release: 'Sortie', presale: 'Prévente', raffle: 'Tirage au sort', queue: 'File virtuelle' }[ev.event_type] || 'Événement';
+      const notifs = [];
+      watchEventNotifIds(ev).forEach(({ id, offsetMin }) => {
+        const atMs = evMs - offsetMin * 60000;
+        if (atMs <= nowMs + 15000) return; // trop tard pour celui-ci — ignoré honnêtement
+        const whenLbl = offsetMin >= 1440
+          ? 'J-' + Math.round(offsetMin / 1440)
+          : (offsetMin >= 60 ? 'H-' + Math.round(offsetMin / 60) : 'T-' + offsetMin + ' min');
+        notifs.push({
+          id,
+          title: `${typeLbl} ${whenLbl} : ${String(ev.title || '').slice(0, 90)}`,
+          body: (ev.site_name ? ev.site_name + ' — ' : '') + 'Ouverture ' + whenLbl + ' : préparez la file / le panier.' + (ev.url ? ' Touchez pour ouvrir la page.' : ''),
+          schedule: { at: new Date(atMs), allowWhileIdle: true },
+          extra: { url: ev.url || '' }
+        });
+      });
+      if (!notifs.length) return false;
+      await ln.cancel({ notifications: watchEventNotifIds(ev).map(x => ({ id: x.id })) }).catch(() => {});
+      await ln.schedule({ notifications: notifs });
+      return true;
+    } catch (e) { return false; }
+  }
+
+  async function cancelWatchEventReminders(ev) {
+    const ln = localNotifPlugin();
+    if (!ln || typeof ln.cancel !== 'function' || !ev) return;
+    try {
+      const items = watchEventNotifIds(ev).map(x => ({ id: x.id }));
+      if (items.length) await ln.cancel({ notifications: items });
+    } catch (e) {}
+  }
+
+  function findWatchEventInOverview(ovNew, criteria) {
+    const evs = (ovNew && ovNew.events) || [];
+    if (criteria.release_key) {
+      const hits = evs.filter(x => x.release_key === criteria.release_key);
+      if (hits.length) return hits[hits.length - 1];
+    }
+    return evs.find(x => x.title === criteria.title && x.event_at === criteria.event_at) || null;
   }
 
   async function openWatchLink(url) {
@@ -1821,6 +1880,38 @@
     return out.slice(0, 5);
   }
 
+  // Bloc résultats de la recherche restock — réutilisé par le rendu complet ET par
+  // la mise à jour chirurgicale de l'input (sinon le clavier Android saute à chaque frappe).
+  function renderQuickRestockSugHtml(ov, qValIn) {
+    const targets = (ov && ov.targets) || [];
+    const qVal = String(qValIn || '');
+    const suggestions = buildSearchTargetSuggestionsSafe(qVal);
+    return qVal.trim().length >= 2 ? `
+      <div class="stack" style="gap:6px;margin-top:4px">
+        ${suggestions.map((s, idx) => {
+          const rKey = 'custom-restock-' + s.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48);
+          const matching = targets.filter(t => t.release_key === rKey || String(t.name || '').toLowerCase() === s.title.toLowerCase());
+          const adhered = matching.length > 0;
+          const ids = matching.map(x => x.id).join(',');
+          return `
+            <div class="list-row" style="padding:8px 10px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);gap:8px;align-items:center;flex-wrap:wrap">
+              <div style="min-width:0;flex:1">
+                <strong style="font-size:13px;color:var(--text)">${esc(s.title)}</strong>
+                <div class="small muted">${esc(s.tcg)} · ${esc(s.set_name)} · Réf. ~${fmtEur(s.msrp_eur)}</div>
+              </div>
+              ${adhered
+                ? `<button type="button" class="ghost danger small" data-cancel-live-stock="${esc(ids)}" style="min-height:36px">Annuler le suivi ✕</button>`
+                : `<button type="button" class="primary small" data-adhere-search-idx="${idx}" style="min-height:36px">+ Suivre restock</button>`}
+            </div>`;
+        }).join('')}
+        <div class="flex wrap" style="gap:8px;align-items:center;padding-top:4px">
+          <button type="button" id="wTargetFreeRestockBtn" class="patina-btn small" style="min-height:38px;font-weight:800">
+            + Suivre un restock non prévu pour « ${esc(qVal.trim())} » (Multi-boutiques)
+          </button>
+        </div>
+      </div>` : '';
+  }
+
   function renderUnplannedRestockSearchAndLiveStockHtml(ov) {
     const targets = ov.targets || [];
     const qVal = state.quickTargetQuery || '';
@@ -1865,30 +1956,7 @@
         </article>`;
     }).join('');
 
-    const sugHtml = qVal.trim().length >= 2 ? `
-      <div class="stack" style="gap:6px;margin-top:4px">
-        ${suggestions.map((s, idx) => {
-          const rKey = 'custom-restock-' + s.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48);
-          const matching = targets.filter(t => t.release_key === rKey || String(t.name || '').toLowerCase() === s.title.toLowerCase());
-          const adhered = matching.length > 0;
-          const ids = matching.map(x => x.id).join(',');
-          return `
-            <div class="list-row" style="padding:8px 10px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);gap:8px;align-items:center;flex-wrap:wrap">
-              <div style="min-width:0;flex:1">
-                <strong style="font-size:13px;color:var(--text)">${esc(s.title)}</strong>
-                <div class="small muted">${esc(s.tcg)} · ${esc(s.set_name)} · Réf. ~${fmtEur(s.msrp_eur)}</div>
-              </div>
-              ${adhered
-                ? `<button type="button" class="ghost danger small" data-cancel-live-stock="${esc(ids)}" style="min-height:36px">Annuler le suivi ✕</button>`
-                : `<button type="button" class="primary small" data-adhere-search-idx="${idx}" style="min-height:36px">+ Suivre restock</button>`}
-            </div>`;
-        }).join('')}
-        <div class="flex wrap" style="gap:8px;align-items:center;padding-top:4px">
-          <button type="button" id="wTargetFreeRestockBtn" class="patina-btn small" style="min-height:38px;font-weight:800">
-            + Suivre un restock non prévu pour « ${esc(qVal.trim())} » (Multi-boutiques)
-          </button>
-        </div>
-      </div>` : '';
+    const sugHtml = renderQuickRestockSugHtml(ov, qVal);
 
     return `
       <div class="watch-search-target-box">
@@ -1901,7 +1969,7 @@
         </div>
         <div class="flex wrap" style="gap:8px">
           <input id="wQuickRestockSearchInput" type="search" enterkeyhint="search" value="${esc(qVal)}" placeholder="Rechercher un produit précis (ex : ETB 151, Display OP-05, Lorcana Premier Chapitre, Prismatic)…" style="flex:1;min-width:220px;min-height:44px">
-          ${qVal ? `<button type="button" id="wQuickRestockClearBtn" class="ghost small" style="min-height:44px">Effacer</button>` : ''}
+          <button type="button" id="wQuickRestockClearBtn" class="ghost small" style="min-height:44px"${qVal ? '' : ' hidden'}>Effacer</button>
         </div>
         <div id="wQuickRestockSugContainer">${sugHtml}</div>
       </div>
@@ -2161,7 +2229,6 @@
     return `
       ${alertsBlock}
       ${priceTargetsBlock}
-      ${renderUnplannedRestockSearchAndLiveStockHtml(ov)}
 
       <div class="panel stack" id="watchTargetsSection">
         <div class="watch-action-bar">
@@ -2315,23 +2382,17 @@
     `;
   }
 
-  function renderSubSites(ov) {
-    const sites = ov.curated_sites || [];
-    const q = state.siteQuery.trim().toLowerCase();
-    const catLabels = {
-      all: `Toutes (${sites.length})`,
-      officiel: 'Éditeurs officiels (0 %)',
-      retail_fr: 'Grandes enseignes FR',
-      specialiste_tcg: 'Spécialistes TCG FR',
-      billetterie: 'Billetteries',
-    };
+  // Liste des cartes boutiques — réutilisée par le rendu complet ET par la mise à
+  // jour chirurgicale du filtre (sinon le clavier Android saute à chaque frappe).
+  function renderSiteCardsListHtml(ov) {
+    const sites = (ov && ov.curated_sites) || [];
+    const q = String(state.siteQuery || '').trim().toLowerCase();
     const filtered = sites.filter(s => {
       if (state.siteFilter !== 'all' && s.category !== state.siteFilter) return false;
       if (q && !`${s.name} ${s.domain} ${s.note}`.toLowerCase().includes(q)) return false;
       return true;
     });
-
-    const cardsHtml = filtered.map(s => `
+    return filtered.map(s => `
       <article class="watch-site-card">
         <div class="stack" style="gap:6px">
           <div class="spread" style="gap:8px;align-items:flex-start">
@@ -2349,6 +2410,19 @@
           <button type="button" class="primary small" data-preset-site="${esc(s.id)}" style="flex:1;min-height:42px">+ Surveiller cette boutique</button>
         </div>
       </article>`).join('');
+  }
+
+  function renderSubSites(ov) {
+    const sites = ov.curated_sites || [];
+    const q = state.siteQuery.trim().toLowerCase();
+    const catLabels = {
+      all: `Toutes (${sites.length})`,
+      officiel: 'Éditeurs officiels (0 %)',
+      retail_fr: 'Grandes enseignes FR',
+      specialiste_tcg: 'Spécialistes TCG FR',
+      billetterie: 'Billetteries',
+    };
+    const cardsHtml = renderSiteCardsListHtml(ov);
 
     return `
       <div class="panel stack">
@@ -2364,7 +2438,7 @@
         <div class="chip-bar" id="wSiteCatChips">
           ${Object.entries(catLabels).map(([k, lbl]) => `<button type="button" data-site-cat="${k}" class="${state.siteFilter === k ? 'active' : ''}">${esc(lbl)}</button>`).join('')}
         </div>
-        <div class="watch-list">${cardsHtml || '<p class="small muted">Aucune boutique ne correspond à ce filtre.</p>'}</div>
+        <div class="watch-list" id="wSiteListContainer">${cardsHtml || '<p class="small muted">Aucune boutique ne correspond à ce filtre.</p>'}</div>
       </div>
     `;
   }
@@ -2383,7 +2457,7 @@
         <div class="spread wrap">
           <div style="min-width:0;flex:1">
             <h2 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Notifications sur ce téléphone <span class="pill ${state.notifPermission === 'granted' ? 'green' : 'amber'}" id="wNotifPermPill" style="font-size:10px">${state.notifPermission === 'granted' ? 'Activées' : 'À activer'}</span></h2>
-            <p class="small muted">Sans compte ni service tiers : les alertes prix de votre wishlist, les restocks et les sorties arrivent en notification Android native, même application fermée.</p>
+            <p class="small muted">Rappels de sorties datées : <strong>programmés nativement — ils sonnent même écran éteint, application fermée</strong>. Veille restock/prix : contrôle temps réel tant que l'app est ouverte — la veille serveur 24/7 est en cours de migration (Worker Cloudflare).</p>
           </div>
         </div>
         <div class="flex wrap" style="gap:8px">
@@ -2422,6 +2496,7 @@
           ✓ <strong>Zéro notification inutile :</strong> l’application contrôle la disponibilité en silence toutes les X minutes et n’envoie <strong>une notification qu’au moment précis où le produit passe en stock ou en précommande</strong> (avec lien direct d’accès à la vente).
         </div>
 
+        ${window.__TCG_MOBILE_SHIM__ ? `<details class="watch-adv-fold" style="border:1px dashed var(--line);border-radius:10px;padding:8px 12px"><summary class="small" style="cursor:pointer;font-weight:750;color:var(--muted)">⚙️ Options avancées / Desktop — relais ntfy.sh · Discord · Pushover · Webhook <span class="muted">(les notifications Android natives ci-dessus suffisent sur ce téléphone)</span></summary>` : ''}
         <div id="wNtfyGroup" class="stack" ${prov === 'ntfy' ? '' : 'hidden'}>
           <div class="watch-ntfy-box">
             <strong>En 30 secondes (gratuit) :</strong>
@@ -2457,6 +2532,7 @@
           </label>
         </div>
 
+        ${window.__TCG_MOBILE_SHIM__ ? '</details>' : ''}
         <div class="stack" style="gap:4px;padding-top:8px;border-top:1px dashed var(--line)">
           <strong class="small muted">2. Règles de vigilance</strong>
           <label class="watch-switch-row"><input type="checkbox" id="wEnabledCheck"${cfg.enabled !== false ? ' checked' : ''}> Activer la veille automatique en arrière-plan</label>
@@ -2580,9 +2656,23 @@
       };
     });
 
-    root.querySelectorAll('[data-open-url]').forEach(btn => {
-      btn.onclick = () => openWatchLink(btn.dataset.openUrl);
-    });
+    // Helpers de re-binding après mise à jour chirurgicale d'un conteneur (sans render complet).
+    const bindOpenUrlButtons = (scope) => {
+      (scope || root).querySelectorAll('[data-open-url]').forEach(btn => {
+        btn.onclick = () => openWatchLink(btn.dataset.openUrl);
+      });
+    };
+    const bindSiteCardActions = (scope) => {
+      const sc = scope || root;
+      sc.querySelectorAll('[data-preset-site]').forEach(b => {
+        b.onclick = () => {
+          const s = (state.overview?.curated_sites || []).find(x => x.id === b.dataset.presetSite);
+          if (s) openSitePreset(s);
+        };
+      });
+      bindOpenUrlButtons(sc);
+    };
+    bindOpenUrlButtons(root);
 
     if (el('wLiveStockUniverseSel')) {
       el('wLiveStockUniverseSel').onchange = e => {
@@ -2594,10 +2684,15 @@
     if (el('wQuickRestockSearchInput')) {
       el('wQuickRestockSearchInput').oninput = e => {
         state.quickTargetQuery = e.target.value;
-        const pos = e.target.selectionStart || state.quickTargetQuery.length;
-        render();
-        const inp2 = el('wQuickRestockSearchInput');
-        if (inp2) { inp2.focus(); try { inp2.setSelectionRange(pos, pos); } catch (_e) {} }
+        // Mise à jour chirurgicale des résultats uniquement — reconstruire tout #watchRoot
+        // ici détruisait l'input focus et faisait sauter le clavier Android à chaque frappe.
+        const sugBox = el('wQuickRestockSugContainer');
+        if (sugBox) {
+          sugBox.innerHTML = renderQuickRestockSugHtml(state.overview || ov, state.quickTargetQuery);
+          bindRestockSugActions(sugBox);
+        }
+        const clearBtn = el('wQuickRestockClearBtn');
+        if (clearBtn) clearBtn.hidden = !state.quickTargetQuery;
       };
     }
     if (el('wQuickRestockClearBtn')) {
@@ -2608,7 +2703,7 @@
     }
 
     const adhereProductBundle = async (prodObj) => {
-      const curCount = ((ov?.targets || []).length) + ((ov?.events || []).length);
+      const curCount = groupWatchTargets(ov?.targets || []).length + ((ov?.events || []).length);
       const maxFreeAlerts = window.TCGPro?.FREE_ALERT_LIMIT || 2;
       if (curCount >= maxFreeAlerts && window.TCGPro && !window.TCGPro.requireFeature('unlimited_alerts')) return;
       try {
@@ -2634,49 +2729,55 @@
       }
     };
 
-    root.querySelectorAll('[data-adhere-live-stock]').forEach(btn => {
-      btn.onclick = async () => {
-        const item = LIVE_STOCK_AND_RESTOCK_ITEMS.find(x => x.key === btn.dataset.adhereLiveStock);
-        if (item) await adhereProductBundle(item);
-      };
-    });
-
-    root.querySelectorAll('[data-adhere-search-idx]').forEach(btn => {
-      btn.onclick = async () => {
-        const sugs = buildSearchTargetSuggestionsSafe(state.quickTargetQuery);
-        const picked = sugs[Number(btn.dataset.adhereSearchIdx)];
-        if (!picked) return;
-        const rKey = 'custom-restock-' + picked.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48);
-        await adhereProductBundle({ key: rKey, tcg: picked.tcg, title: picked.title, msrp_eur: picked.msrp_eur });
-      };
-    });
-
-    if (el('wTargetFreeRestockBtn')) {
-      el('wTargetFreeRestockBtn').onclick = async () => {
-        const qClean = String(state.quickTargetQuery || '').trim();
-        if (qClean.length < 2) return;
-        const rKey = 'custom-restock-' + qClean.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48);
-        const guessTcg = /op-?\d|luffy|one piece|prb/i.test(qClean) ? 'One Piece' : (/lorcana|elsa|illumin/i.test(qClean) ? 'Lorcana' : (/magic|mtg|horizons/i.test(qClean) ? 'MTG' : 'Pokemon'));
-        const guessMsrp = /display|booster box/i.test(qClean) ? 139.99 : (/upc|ultra/i.test(qClean) ? 139.99 : (/bundle/i.test(qClean) ? 35.99 : 54.99));
-        await adhereProductBundle({ key: rKey, tcg: guessTcg, title: qClean, msrp_eur: guessMsrp });
-        state.quickTargetQuery = '';
-        render();
-      };
-    }
-
-    root.querySelectorAll('[data-cancel-live-stock]').forEach(btn => {
-      btn.onclick = async () => {
-        const ids = String(btn.dataset.cancelLiveStock || '').split(',').map(Number).filter(Boolean);
-        let lastOv = state.overview;
-        for (const id of ids) {
-          try { lastOv = await callApi('delete_watch_target', id); } catch (e) {}
-        }
-        state.overview = lastOv;
-        render();
-        syncBadge(false);
-        showToast('Suivi annulé.');
-      };
-    });
+    // Binding groupé des actions restock — réutilisé après chaque mise à jour
+    // chirurgicale de #wQuickRestockSugContainer (frappe clavier).
+    const bindRestockSugActions = (scope) => {
+      const sc = scope || root;
+      sc.querySelectorAll('[data-adhere-live-stock]').forEach(btn => {
+        btn.onclick = async () => {
+          const item = LIVE_STOCK_AND_RESTOCK_ITEMS.find(x => x.key === btn.dataset.adhereLiveStock);
+          if (item) await adhereProductBundle(item);
+        };
+      });
+      sc.querySelectorAll('[data-adhere-search-idx]').forEach(btn => {
+        btn.onclick = async () => {
+          const sugs = buildSearchTargetSuggestionsSafe(state.quickTargetQuery);
+          const picked = sugs[Number(btn.dataset.adhereSearchIdx)];
+          if (!picked) return;
+          const rKey = 'custom-restock-' + picked.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48);
+          await adhereProductBundle({ key: rKey, tcg: picked.tcg, title: picked.title, msrp_eur: picked.msrp_eur });
+        };
+      });
+      const freeBtn = (sc instanceof Element && sc.id === 'wTargetFreeRestockBtn')
+        ? sc
+        : (sc.querySelector('#wTargetFreeRestockBtn') || (!scope ? el('wTargetFreeRestockBtn') : null));
+      if (freeBtn) {
+        freeBtn.onclick = async () => {
+          const qClean = String(state.quickTargetQuery || '').trim();
+          if (qClean.length < 2) return;
+          const rKey = 'custom-restock-' + qClean.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48);
+          const guessTcg = /op-?\d|luffy|one piece|prb/i.test(qClean) ? 'One Piece' : (/lorcana|elsa|illumin/i.test(qClean) ? 'Lorcana' : (/magic|mtg|horizons/i.test(qClean) ? 'MTG' : 'Pokemon'));
+          const guessMsrp = /display|booster box/i.test(qClean) ? 139.99 : (/upc|ultra/i.test(qClean) ? 139.99 : (/bundle/i.test(qClean) ? 35.99 : 54.99));
+          await adhereProductBundle({ key: rKey, tcg: guessTcg, title: qClean, msrp_eur: guessMsrp });
+          state.quickTargetQuery = '';
+          render();
+        };
+      }
+      sc.querySelectorAll('[data-cancel-live-stock]').forEach(btn => {
+        btn.onclick = async () => {
+          const ids = String(btn.dataset.cancelLiveStock || '').split(',').map(Number).filter(Boolean);
+          let lastOv = state.overview;
+          for (const id of ids) {
+            try { lastOv = await callApi('delete_watch_target', id); } catch (e) {}
+          }
+          state.overview = lastOv;
+          render();
+          syncBadge(false);
+          showToast('Suivi annulé.');
+        };
+      });
+    };
+    bindRestockSugActions(root);
 
     root.querySelectorAll('[data-radar-cancel-key]').forEach(btn => {
       btn.onclick = async () => {
@@ -2781,6 +2882,8 @@
     root.querySelectorAll('[data-radar-del-ev]').forEach(btn => {
       btn.onclick = async () => {
         try {
+          const evToCancel = (state.overview?.events || []).find(x => Number(x.id) === Number(btn.dataset.radarDelEv));
+          await cancelWatchEventReminders(evToCancel);
           state.overview = await callApi('delete_watch_event', Number(btn.dataset.radarDelEv));
           render();
           syncBadge(false);
@@ -2796,19 +2899,20 @@
         const existingEv = followedMap(ov)[key];
         try {
           if (existingEv) {
+            await cancelWatchEventReminders(existingEv);
             state.overview = await callApi('delete_watch_event', existingEv.id);
             render();
             syncBadge(false);
-            showToast('Rappel de sortie désactivé.');
+            showToast('Rappel de sortie désactivé — notifications programmées annulées.');
           } else {
-            const curCount = ((ov?.targets || []).length) + ((ov?.events || []).length);
+            const curCount = groupWatchTargets(ov?.targets || []).length + ((ov?.events || []).length);
             const maxFreeAlerts = window.TCGPro?.FREE_ALERT_LIMIT || 2;
             if (curCount >= maxFreeAlerts && window.TCGPro && !window.TCGPro.requireFeature('unlimited_alerts')) return;
             const presaleDt = entry.presale_date ? parseLocalYmdAt(entry.presale_date, 9, 0) : null;
             const usePresale = presaleDt && presaleDt.getTime() > Date.now();
             const targetDt = usePresale ? presaleDt : parseLocalYmdAt(entry.release_date, 9, 0);
             const minsLeft = (targetDt.getTime() - Date.now()) / 60000;
-            let offsets = [10080, 1440, 60].filter(o => minsLeft > o);
+            let offsets = [10080, 1440, 60, 15].filter(o => minsLeft > o);
             if (!offsets.length) offsets = [15];
             const evType = usePresale ? 'presale' : 'release';
             state.overview = await callApi('save_watch_event', {
@@ -2822,13 +2926,13 @@
               notes: ((entry.subtitle ? entry.subtitle + ' · ' : '') + 'Heure indicative 9h').slice(0, 300),
               release_key: entry.key,
             });
+            const savedEv = findWatchEventInOverview(state.overview, { release_key: entry.key, title: entry.title, event_at: targetDt.toISOString() });
+            const schedOk = savedEv ? await scheduleWatchEventReminders(savedEv) : false;
             render();
             syncBadge(false);
-            showToast(
-              offsets.length === 3
-                ? 'Rappel activé : J-7, J-1 et H-1 sur votre téléphone'
-                : 'Rappel activé sur votre téléphone'
-            );
+            showToast(schedOk
+              ? 'Rappel programmé sur le téléphone — il sonnera même écran éteint.'
+              : 'Rappel enregistré — activez les notifications pour le recevoir écran éteint.');
           }
         } catch (err) { showToast('Erreur rappel : ' + (err.message || err)); }
       };
@@ -3386,15 +3490,16 @@
     if (evForm) {
       evForm.onsubmit = async ev => {
         ev.preventDefault();
-        const curCount = ((state.overview?.targets || []).length) + ((state.overview?.events || []).length);
+        const curCount = groupWatchTargets(state.overview?.targets || []).length + ((state.overview?.events || []).length);
         const maxFreeAlerts = window.TCGPro?.FREE_ALERT_LIMIT || 2;
         if (curCount >= maxFreeAlerts && window.TCGPro && !window.TCGPro.requireFeature('unlimited_alerts')) return;
         try {
           const dtVal = el('wEvAt')?.value;
           const iso = dtVal ? new Date(dtVal).toISOString() : '';
           const offsets = Array.from(root.querySelectorAll('.wEvOff:checked')).map(c => c.value).join(',') || '15';
+          const evTitle = el('wEvTitle')?.value || '';
           state.overview = await callApi('save_watch_event', {
-            title: el('wEvTitle')?.value || '',
+            title: evTitle,
             event_type: el('wEvType')?.value || 'release',
             tcg: el('wEvTcg')?.value || 'Pokemon',
             site_name: el('wEvSite')?.value || '',
@@ -3403,9 +3508,13 @@
             remind_offsets: offsets,
             notes: el('wEvNotes')?.value || '',
           });
+          const savedEv2 = findWatchEventInOverview(state.overview, { title: evTitle, event_at: iso });
+          const schedOk2 = savedEv2 ? await scheduleWatchEventReminders(savedEv2) : false;
           state.showEventForm = false;
           render();
-          showToast('Rappel enregistré (J-7 / J-1 / T-15 min).');
+          showToast(schedOk2
+            ? 'Rappel programmé (J-1 / H-1 / T-15 min) — il sonnera même écran éteint.'
+            : 'Rappel enregistré — activez les notifications pour le recevoir écran éteint.');
         } catch (err) { showToast('Erreur date : ' + (err.message || err)); }
       };
     }
@@ -3415,6 +3524,8 @@
     root.querySelectorAll('[data-del-event]').forEach(b => {
       b.onclick = async () => {
         try {
+          const evToCancel2 = (state.overview?.events || []).find(x => Number(x.id) === Number(b.dataset.delEvent));
+          await cancelWatchEventReminders(evToCancel2);
           state.overview = await callApi('delete_watch_event', Number(b.dataset.delEvent));
           render();
         } catch (err) { showToast(err.message || err); }
@@ -3430,21 +3541,19 @@
     if (el('wSiteSearch')) {
       el('wSiteSearch').oninput = e => {
         state.siteQuery = e.target.value;
-        const pos = e.target.selectionStart || state.siteQuery.length;
-        render();
-        const inp2 = el('wSiteSearch');
-        if (inp2) { inp2.focus(); inp2.setSelectionRange(pos, pos); }
+        // Mise à jour chirurgicale de la liste uniquement — même raison que le restock :
+        // le render complet faisait sauter le clavier Android à chaque frappe.
+        const listBox = el('wSiteListContainer');
+        if (listBox) {
+          listBox.innerHTML = renderSiteCardsListHtml(state.overview || ov) || '<p class="small muted">Aucune boutique ne correspond à ce filtre.</p>';
+          bindSiteCardActions(listBox);
+        }
       };
     }
     root.querySelectorAll('[data-site-cat]').forEach(b => {
       b.onclick = () => { state.siteFilter = b.dataset.siteCat; render(); };
     });
-    root.querySelectorAll('[data-preset-site]').forEach(b => {
-      b.onclick = () => {
-        const s = (state.overview?.curated_sites || []).find(x => x.id === b.dataset.presetSite);
-        if (s) openSitePreset(s);
-      };
-    });
+    bindSiteCardActions(root);
 
     // --- Tab 4: Push & Conseils ---
     const enNotifBtn = el('wEnableNativeNotifBtn');

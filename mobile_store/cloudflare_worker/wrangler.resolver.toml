@@ -1,0 +1,17 @@
+# DEPLOIEMENT RESOLVER UNIQUEMENT :
+#   wrangler deploy --config wrangler.resolver.toml
+# Le wrangler deploy simple utilise wrangler.toml = Worker tcg-quant-watch (prod).
+
+name = "tcg-quant-visual-resolver"
+main = "tcg_visual_resolver_worker.js"
+compatibility_date = "2026-10-01"
+
+# Option A (recommandée, gratuit jusqu'à 10 Go) : Shards binaires int8 sur Cloudflare R2
+[[r2_buckets]]
+binding = "TCG_R2"
+bucket_name = "tcg-quant-assets"
+
+# Option B (optionnelle) : Cloudflare Vectorize (décommenter après `npx wrangler vectorize create tcg-visual-128 --dimensions=128 --metric=cosine`)
+# [[vectorize]]
+# binding = "TCG_VECTORIZE"
+# index_name = "tcg-visual-128"

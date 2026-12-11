@@ -609,6 +609,12 @@ MOBILE_BRIDGE_SHIM = """<script>
       }
     }
 
+    // Borne anti-bruit : un prix regex hors [45 %, 300 %] du PPC est presque toujours
+    // un seuil de livraison offerte (« dès 29,99 € ») ou une mention marketing — on l'ignore.
+    if (rawPrice != null && msrp > 0 && !best) {
+      if (rawPrice < msrp * 0.45 || rawPrice > msrp * 3.0) rawPrice = null;
+    }
+
     let priceEur = null;
     if (rawPrice != null) priceEur = Math.round(rawPrice * (WATCH_CURR_EUR[currency] || 1.0) * 100) / 100;
 
@@ -649,9 +655,11 @@ MOBILE_BRIDGE_SHIM = """<script>
     const hasPositive = WATCH_POSITIVE.some(p => cleaned.includes(p));
     if (hasPreOpen && !hasNegative) isPreorder = true;
     if (inStock == null) {
-      if (hasPreOpen || hasPositive) inStock = true;
+      // Priorité à la rupture explicite de la fiche : les blocs « Produits similaires »
+      // contiennent souvent des boutons « Ajouter au panier » sans rapport.
+      if (hasNegative) { inStock = false; outStock = true; }
+      else if (hasPreOpen || hasPositive) inStock = true;
       else if (hasComing) inStock = false;
-      else if (hasNegative) { inStock = false; outStock = true; }
     }
 
     const markupPct = (priceEur != null && msrp > 0) ? Math.round(((priceEur / msrp) - 1) * 1000) / 10 : null;
@@ -3625,6 +3633,12 @@ MOBILE_BRIDGE_SHIM = """<script>
           const cards = allCards.slice(0, 60);
           return m === 'catalogue_cards' ? { cards, total: cards.length, has_more: false } : cards;
         }
+        // Clé de regroupement produit (miroir de groupWatchTargets côté UI) :
+        // le quota gratuit compte des produits surveillés, pas des URLs individuelles.
+        const wGroupKey = (t) => t.release_key
+          ? 'rel:' + t.release_key + '|' + String(t.name || '').trim().toLowerCase()
+          : 'free:' + String(t.tcg || '') + '|' + String(t.name || '').trim().toLowerCase();
+
         if (m === 'get_watch_overview' || m.endsWith('_watch_config') || m.endsWith('_watch_target') || m === 'watch_release_bundle' || m === 'toggle_watch_target' || m === 'check_watch_target_now' || m.endsWith('_watch_event') || m === 'export_watch_ics' || m === 'mark_watch_alerts_read' || m === 'test_watch_push' || m === 'sync_price_target_alerts' || m === 'open_watch_url') {
           const curProf = st.profiles.find(p => p.profile_id === st.active_profile_id) || st.profiles[0];
           const pid = curProf.profile_id || 'default';
@@ -3676,6 +3690,16 @@ MOBILE_BRIDGE_SHIM = """<script>
             const relKey = String(b.release_key || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 80);
             const kindVal = (b.kind === 'preorder' || b.kind === 'ticket') ? b.kind : 'preorder';
             const intervalSec = Math.max(120, Number(b.interval_sec || 300));
+            // Quota gratuit par produit regroupé : tout le bundle multi-boutiques compte pour 1.
+            const proOkB = !!(window.TCGPro && typeof window.TCGPro.hasPro === 'function' && window.TCGPro.hasPro());
+            if (!proOkB) {
+              const maxFreeB = (window.TCGPro && window.TCGPro.FREE_ALERT_LIMIT) || 2;
+              const gKeys = new Set(w.targets.filter(x => x.active).map(wGroupKey));
+              const bKey = 'rel:' + relKey + '|' + String(b.name || cleanQ).trim().toLowerCase();
+              if (!gKeys.has(bKey) && gKeys.size >= maxFreeB) {
+                throw new Error('Version gratuite : ' + maxFreeB + ' produits surveillés maximum. Passez au Forfait « Archiviste Pro » (1,00 €/mois) pour des alertes illimitées.');
+              }
+            }
             sids.forEach(sid => {
               const u = String(tpls[sid].tpl || '').replace('{q}', qEnc).replace('{q_path}', qPath);
               if (!u.startsWith('https://')) return;
@@ -3712,8 +3736,11 @@ MOBILE_BRIDGE_SHIM = """<script>
             const proOk = !!(window.TCGPro && typeof window.TCGPro.hasPro === 'function' && window.TCGPro.hasPro());
             if (!proOk) {
               const maxFree = (window.TCGPro && window.TCGPro.FREE_ALERT_LIMIT) || 2;
-              const activeCount = w.targets.filter(x => x.active).length;
-              if (activeCount >= maxFree) throw new Error('Version gratuite : ' + maxFree + ' surveillances actives maximum. Passez au Forfait « Archiviste Pro » (1,00 €/mois) pour des alertes illimitées.');
+              const groupKeys = new Set(w.targets.filter(x => x.active).map(wGroupKey));
+              const newKey = relKey
+                ? 'rel:' + relKey + '|' + String(t.name || 'Article').trim().toLowerCase()
+                : 'free:' + String(t.tcg || 'Pokemon') + '|' + String(t.name || 'Article').trim().toLowerCase();
+              if (!groupKeys.has(newKey) && groupKeys.size >= maxFree) throw new Error('Version gratuite : ' + maxFree + ' produits surveillés maximum. Passez au Forfait « Archiviste Pro » (1,00 €/mois) pour des alertes illimitées.');
             }
             w.targets.unshift({
               id: w.next_w_id++, name: t.name || 'Article', tcg: t.tcg || 'Pokemon', kind: kindVal,
@@ -3780,6 +3807,7 @@ MOBILE_BRIDGE_SHIM = """<script>
               const sRule = wSiteRule(url);
               tgt.site_limited = !!(sRule && sRule.expect === 'low');
               const prevStatus = tgt.status || 'en_attente';
+              const prevPriceEur = Number(tgt.last_price_eur || 0);
               const nowStr = new Date().toISOString();
               tgt.status = parsed.status;
               tgt.last_price_eur = parsed.price_eur;
@@ -3797,7 +3825,12 @@ MOBILE_BRIDGE_SHIM = """<script>
               const isPre = parsed.status === 'precommande_ok_prix_valide';
               if (parsed.should_alert) {
                 const lastAlert = tgt.last_alert_at ? Date.parse(tgt.last_alert_at) : 0;
-                if (prevStatus !== parsed.status || !lastAlert) {
+                // Baisse de prix réelle : déroge à l'anti-rebond pour prévenir vite.
+                const newPriceNum = Number(parsed.price_eur || 0);
+                const priceDrop = newPriceNum > 0 && prevPriceEur > 0 && newPriceNum < prevPriceEur - 0.009;
+                // Anti-rebond 20 min : un statut qui clignote ne re-notifie pas.
+                const withinRebound = lastAlert && (nowMs - lastAlert) < 1200000;
+                if ((prevStatus !== parsed.status || !lastAlert || priceDrop) && (!withinRebound || priceDrop)) {
                   alerted = true;
                   tgt.last_alert_at = nowStr;
                   const prefix = isPre ? 'PRÉCOMMANDE ≤ +20%' : 'STOCK ≤ +20%';
