@@ -1751,8 +1751,26 @@ MOBILE_BRIDGE_SHIM = """<script>
               };
               const rateP = getJson('https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR');
               const rawOnline = [];
-              const allowU = u => !detectedUniverse || detectedUniverse === u;
+              let unifiedServed = false;
+              const allowU = u => !unifiedServed && (!detectedUniverse || detectedUniverse === u);
               const jobs = [];
+
+              // Optionnel (Palier 4) : Résolveur Unifié Cloudflare Worker (1 seul aller-retour HTTPS mis en cache au lieu de 6-8 API)
+              if (typeof window.__TCG_UNIFIED_RESOLVER_URL__ === 'string' && window.__TCG_UNIFIED_RESOLVER_URL__.startsWith('https://')) {
+                try {
+                  const uQs = new URLSearchParams();
+                  if (searchName) uQs.set('q', searchName);
+                  if (detectedUniverse) uQs.set('universe', detectedUniverse);
+                  if (searchNumHead || (ygoPasscodes[0] || '')) uQs.set('num', searchNumHead || ygoPasscodes[0] || '');
+                  if (Array.isArray(ocrMeta.mtgSetCodes) && ocrMeta.mtgSetCodes[0]) uQs.set('set', ocrMeta.mtgSetCodes[0]);
+                  uQs.set('lang', tcgLang);
+                  const uRes = await getJson(`${window.__TCG_UNIFIED_RESOLVER_URL__}?${uQs.toString()}`);
+                  if (uRes && uRes.ok && Array.isArray(uRes.cards) && uRes.cards.length) {
+                    uRes.cards.forEach(c => rawOnline.push(Object.assign({ _priceEur: Number(c.price || 0), _priceUsd: 0, _priceSrc: c.source || 'Worker Unifié' }, c)));
+                    unifiedServed = true;
+                  }
+                } catch (e) {}
+              }
 
               // Connecteur 1 : Pokémon (TCGdex FR + EN avec alias FR<->EN + Promos + vraies cotes Cardmarket EUR !)
               if (allowU('Pokemon') && (searchName || explicitCodes.some(c => /^(SVP|SWSH|SM|XY|BW|HGSS|DP|MEP)/.test(c)))) {
@@ -2175,11 +2193,12 @@ MOBILE_BRIDGE_SHIM = """<script>
                 }
                 return false;
               };
-              // Descripteur visuel couleur (Luminance + RG + YB) + structure (contours) anti-reflet & multi-décalage (5 offsets + double fenêtre Full-Art)
+              // Descripteur visuel hybride (Luminance 55 % + Chrominance bornée RG/YB 30 % + Gradients 15 %)
+              // avec recalage automatique via cardBox, anti-reflet (> 246), 5 micro-décalages et passe Full-Art SÉPARÉE
+              // (ne mélange jamais le score plein-cadre avec la fenêtre artwork pour préserver la marge sur cartes standard).
               const runVisualArtMatch = async (photoDataUrl, candidatesWithImg, cropBox, minScore, minMargin, altFullBox) => {
                 if (!photoDataUrl || !String(photoDataUrl).startsWith('data:image/') || !Array.isArray(candidatesWithImg) || !candidatesWithImg.length) return null;
                 const boxPrimary = cropBox || { x: 0.08, y: 0.10, w: 0.84, h: 0.42 };
-                const boxes = altFullBox ? [boxPrimary, altFullBox] : [boxPrimary];
                 const loadIm = srcU => new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = srcU; });
                 const buildDesc = (im, zx, zy, zw, zh) => {
                   const S = 32, N = S * S;
@@ -2199,13 +2218,14 @@ MOBILE_BRIDGE_SHIM = """<script>
                   }
                   if (vCnt < 120) return null;
                   mL /= vCnt; mRG /= vCnt; mYB /= vCnt;
-                  const normArr = (arr, mean) => {
+                  const normArr = (arr, mean, minStd) => {
                     let sd = 0;
                     for (let i = 0; i < N; i++) if (valid[i]) { const dv = arr[i] - mean; arr[i] = dv; sd += dv * dv; } else arr[i] = 0;
-                    sd = Math.sqrt(sd / vCnt) || 1;
+                    sd = Math.max(minStd || 1, Math.sqrt(sd / vCnt) || 1);
                     for (let i = 0; i < N; i++) if (valid[i]) arr[i] /= sd;
                   };
-                  normArr(lum, mL); normArr(rg, mRG); normArr(yb, mYB);
+                  // Plancher minStd=14 sur RG/YB pour ne pas amplifier le bruit capteur sur les cartes pâles/argentées/sombres
+                  normArr(lum, mL, 1); normArr(rg, mRG, 14); normArr(yb, mYB, 14);
                   // Gradient de structure (contours indépendants de la balance des blancs)
                   const grad = new Float32Array(N);
                   let gSum2 = 0;
@@ -2236,49 +2256,73 @@ MOBILE_BRIDGE_SHIM = """<script>
                     cnt++;
                   }
                   if (cnt < 100) return -1;
-                  return (0.42 * sL + 0.24 * sRG + 0.19 * sYB + 0.15 * sG) / cnt;
+                  return (0.55 * sL + 0.16 * sRG + 0.14 * sYB + 0.15 * sG) / cnt;
                 };
                 const photo = await loadIm(photoDataUrl);
                 const pw = photo.naturalWidth || photo.width, ph = photo.naturalHeight || photo.height;
-                const shifts = [[0, 0], [-0.03, 0], [0.03, 0], [0, -0.03], [0, 0.03]];
-                const photoDescsByBox = boxes.map(bx => shifts.map(([dx, dy]) =>
-                  buildDesc(photo, (bx.x + dx) * pw, (bx.y + dy) * ph, bx.w * pw, bx.h * ph)
-                ).filter(Boolean));
-                const scored = [];
-                await Promise.all(candidatesWithImg.slice(0, 48).map(async cand => {
+                // Si la photo contient de la table autour de la carte et que cardBox a été localisé par l'OCR, projeter le crop dedans
+                const cb = (ocrMeta && ocrMeta.cardBox && typeof ocrMeta.cardBox === 'object') ? ocrMeta.cardBox : null;
+                const cbW = cb ? (Number(cb.x1) - Number(cb.x0)) : 1;
+                const cbH = cb ? (Number(cb.y1) - Number(cb.y0)) : 1;
+                const useCardBox = Boolean(cb && cbW >= 0.35 && cbH >= 0.35 && (cbW * cbH) < 0.88);
+                const mapToPhoto = (bx) => useCardBox
+                  ? { x: Number(cb.x0) + bx.x * cbW, y: Number(cb.y0) + bx.y * cbH, w: bx.w * cbW, h: bx.h * cbH }
+                  : bx;
+                const loadedCands = (await Promise.all(candidatesWithImg.slice(0, 48).map(async cand => {
                   try {
                     const im = await loadIm(cand.imgUrl);
-                    const rw = im.naturalWidth || im.width, rh = im.naturalHeight || im.height;
+                    return { cand, im, rw: im.naturalWidth || im.width, rh: im.naturalHeight || im.height };
+                  } catch (e) { return null; }
+                }))).filter(Boolean);
+                if (!loadedCands.length) return null;
+
+                const shifts = [[0, 0], [-0.03, 0], [0.03, 0], [0, -0.03], [0, 0.03]];
+                const evalSingleWindow = (bx, allowCandRefBox, thrScore, thrMargin) => {
+                  const pBox = mapToPhoto(bx);
+                  const pDescs = shifts.map(([dx, dy]) =>
+                    buildDesc(photo, (pBox.x + dx * pBox.w) * pw, (pBox.y + dy * pBox.h) * ph, pBox.w * pw, pBox.h * ph)
+                  ).filter(Boolean);
+                  if (!pDescs.length) return null;
+                  const scored = [];
+                  for (const item of loadedCands) {
+                    const refB = (allowCandRefBox && item.cand.refBox) ? item.cand.refBox : bx;
+                    const refD = buildDesc(item.im, refB.x * item.rw, refB.y * item.rh, refB.w * item.rw, refB.h * item.rh);
+                    if (!refD) continue;
                     let bestC = -1;
-                    for (let bi = 0; bi < boxes.length; bi++) {
-                      const refB = (bi === 0 && cand.refBox) ? cand.refBox : boxes[bi];
-                      const refD = buildDesc(im, refB.x * rw, refB.y * rh, refB.w * rw, refB.h * rh);
-                      if (!refD) continue;
-                      for (const pD of photoDescsByBox[bi]) {
-                        const c = simDesc(pD, refD);
-                        if (c > bestC) bestC = c;
-                      }
+                    for (const pD of pDescs) {
+                      const c = simDesc(pD, refD);
+                      if (c > bestC) bestC = c;
                     }
-                    if (bestC > -0.5) scored.push({ cand, c: bestC });
-                  } catch (e) {}
-                }));
-                scored.sort((a, b) => b.c - a.c);
-                window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'scored_color', top: scored.slice(0, 3).map(x => ({ id: x.cand.id || '', c: Math.round(x.c * 1000) / 1000 })) });
-                if (!scored.length) return null;
-                if (scored.length === 1 && scored[0].c >= (minScore || 0.48)) return scored[0];
-                if (scored.length >= 2 && scored[0].c >= (minScore || 0.50) && (scored[0].c - scored[1].c) >= (minMargin || 0.08)) return scored[0];
+                    if (bestC > -0.5) scored.push({ cand: item.cand, c: bestC });
+                  }
+                  scored.sort((a, b) => b.c - a.c);
+                  window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'scored_color', top: scored.slice(0, 3).map(x => ({ id: x.cand.id || '', c: Math.round(x.c * 1000) / 1000 })) });
+                  if (!scored.length) return null;
+                  if (scored.length === 1 && scored[0].c >= thrScore) return scored[0];
+                  if (scored.length >= 2 && scored[0].c >= thrScore && (scored[0].c - scored[1].c) >= thrMargin) return scored[0];
+                  return null;
+                };
+
+                // Passe 1 : fenêtre artwork dédiée (discriminante sur toutes les cartes à cadre)
+                const hitArt = evalSingleWindow(boxPrimary, true, minScore || 0.48, minMargin || 0.08);
+                if (hitArt) return hitArt;
+                // Passe 2 (uniquement si échec passe 1) : fenêtre plein cadre pour Full-Art / SIR / Alt-Art
+                if (altFullBox) {
+                  return evalSingleWindow(altFullBox, false, Math.max(0.54, (minScore || 0.48) + 0.04), Math.max(0.09, (minMargin || 0.08) + 0.01));
+                }
                 return null;
               };
               const nfLang = detLang === 'jp' ? 'ja' : (['fr', 'en', 'es', 'de', 'it', 'pt'].includes(detLang) ? detLang : 'fr');
               let nfFound = false;
-              const nfPush = (card, proof) => {
+              const nfPush = (card, proof, visual) => {
                 nfFound = true;
                 const key = `${card.tcg}|${normMob(card.full_name)}|${normMob(card.card_num)}`;
                 seenMob.add(key);
                 onlineEvaluated.push({
-                  score: 400 + proof, nameValid: true, exactCodeMatch: false, exactFracMatch: true, exactHeadMatch: true,
-                  hasStrongNumberProof: true, numberConflict: false, mechConflict: false,
-                  editionHintMatched: false, editionHintMissing: false, numberFirst: true, card
+                  score: visual ? (120 + proof) : (400 + proof), nameValid: true, exactCodeMatch: false,
+                  exactFracMatch: !visual, exactHeadMatch: !visual,
+                  hasStrongNumberProof: !visual, visualOnly: !!visual, numberConflict: false, mechConflict: false,
+                  editionHintMatched: false, editionHintMissing: false, numberFirst: !visual, card
                 });
               };
               const nfDexCard = async (d, lg) => {
@@ -2459,7 +2503,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                       if (d && d.name && nfNameOk(d.name)) {
                         const cd = await nfDexCard(d, promoLg);
                         cd.visual_match = true;
-                        nfPush(cd, 6);
+                        nfPush(cd, 6, true);
                       }
                     } else if (promoStubs.length >= 2) {
                       const visPromo = await runVisualArtMatch(
@@ -2476,7 +2520,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                           const cd = await nfDexCard(d, promoLg);
                           cd.visual_match = true;
                           cd.visual_score = Math.round(visPromo.c * 100) / 100;
-                          nfPush(cd, 6);
+                          nfPush(cd, 6, true);
                         }
                       }
                     }
@@ -2514,7 +2558,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                           cd.visual_match = true;
                           cd.visual_score = Math.round(visHit.c * 100) / 100;
                           window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'pushed', id: visHit.cand.sb.id });
-                          nfPush(cd, 5);
+                          nfPush(cd, 5, true);
                         }
                       }
                     }
@@ -2539,8 +2583,32 @@ MOBILE_BRIDGE_SHIM = """<script>
                     if (sfHit) break;
                   }
                 }
-                // Secours Magic : si le footer noir est illisible mais le nom est lu, arbitrer les éditions via l'artwork Scryfall
-                if (!sfHit && detectedUniverse === 'MTG' && args[0] && String(args[0]).startsWith('data:image/') && querySpec.idWords.length) {
+                // Secours Magic 1 : si le numéro collector est lu (ex: MO246 -> 246) mais sans code set, croiser nom + cn:{num}
+                const mtgCnCands = [...new Set([
+                  ...(Array.isArray(ocrMeta.mtgCollectorNums) ? ocrMeta.mtgCollectorNums : []),
+                  ...fracList.map(f => normNumPart(String(f).split('/')[0]))
+                ].map(x => String(parseInt(String(x || '').replace(/^[OQ]/, '0'), 10) || '')).filter(x => x && x !== 'NaN' && x !== '0'))].slice(0, 3);
+                const mtgFracHeads = fracList.map(fx => normNumPart(String(fx).split('/')[0])).filter(Boolean);
+                const cnConsistent = cnTry => !mtgFracHeads.length || mtgFracHeads.includes(normNumPart(cnTry));
+                if (!sfHit && mtgCnCands.length && querySpec.idWords.length) {
+                  for (const cnTry of mtgCnCands) {
+                    if (sfHit) break;
+                    if (!cnConsistent(cnTry)) continue;
+                    const qMtgCn = `${querySpec.idWords.slice(0, 3).join(' ')} cn:${cnTry}`;
+                    const sfCn = await nfGet(`https://api.scryfall.com/cards/search?q=${encodeURIComponent(qMtgCn)}&include_multilingual=true&unique=prints`);
+                    const cnRows = ((sfCn && sfCn.data) || []).filter(c => c && (nfNameOk(c.printed_name || '') || nfNameOk(c.name) || nfNameOk(String(c.name || '').split(' // ')[0])));
+                    if (cnRows.length === 1) {
+                      sfHit = cnRows[0];
+                    } else if (cnRows.length >= 2 && sfLang) {
+                      const sameLang = cnRows.filter(c => c.lang === sfLang);
+                      if (sameLang.length === 1) sfHit = sameLang[0];
+                    }
+                  }
+                }
+                // Secours Magic 2 : si le footer noir est illisible mais le nom est lu, arbitrer les éditions via l'artwork Scryfall.
+                // VETO doctrine : un numéro collector lu interdit le pari visuel libre — mieux vaut une hésitation honnête.
+                let sfVisualOnly = false;
+                if (!sfHit && !mtgCnCands.length && detectedUniverse === 'MTG' && args[0] && String(args[0]).startsWith('data:image/') && querySpec.idWords.length) {
                   const qMtg = querySpec.idWords.slice(0, 3).join(' ');
                   const sfList = await nfGet(`https://api.scryfall.com/cards/search?q=${encodeURIComponent(qMtg)}&include_multilingual=true&unique=prints`);
                   const prints = ((sfList && sfList.data) || []).filter(c => c && (c.image_uris || (c.card_faces && c.card_faces[0] && c.card_faces[0].image_uris)));
@@ -2554,10 +2622,11 @@ MOBILE_BRIDGE_SHIM = """<script>
                         return { id: c.id, cardObj: c, imgUrl: im.small || im.normal || '' };
                       }).filter(x => x.imgUrl),
                       { x: 0.08, y: 0.12, w: 0.84, h: 0.41 },
-                      0.52,
-                      0.09
+                      0.50,
+                      0.08,
+                      { x: 0.05, y: 0.07, w: 0.90, h: 0.86 }
                     );
-                    if (visMtg) sfHit = visMtg.cand.cardObj;
+                    if (visMtg) { sfHit = visMtg.cand.cardObj; sfVisualOnly = true; }
                   }
                 }
                 if (sfHit) {
@@ -2571,7 +2640,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                     finish: pr.eur_foil && !pr.eur ? 'foil' : 'standard', product_kind: 'card',
                     img: im.normal || im.large || '', image_url: im.normal || im.large || '', remote_id: sfHit.id || '', provider: 'scryfall',
                     price: eur > 0 ? eur : null, effective_price: eur > 0 ? eur : null, source: eur > 0 ? 'Scryfall / Cardmarket (EUR)' : ''
-                  }, 7);
+                  }, 7, sfVisualOnly);
                 }
               }
 
@@ -2724,18 +2793,106 @@ MOBILE_BRIDGE_SHIM = """<script>
                 }
               }
 
-              // --- Hook Palier C (optionnel) : Index visuel distant (Cloudflare Worker / Vectorize) si configuré ---
+              // --- Hook Palier C (optionnel) : Index visuel 128-dim (Cloudflare Worker + R2/Vectorize) ---
+              // Calcule exactement le même vecteur 128-dim L2 que `build_visual_index.py` (~500 octets envoyés au lieu d'un JPEG 300 Ko !)
               if (!nfFound && typeof window.__TCG_VISUAL_INDEX_URL__ === 'string' && window.__TCG_VISUAL_INDEX_URL__.startsWith('https://') && args[0] && String(args[0]).startsWith('data:image/')) {
                 try {
+                  const computeClientVisualVector128 = async (photoUrl, uName, cbBox) => {
+                    const im = await new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = photoUrl; });
+                    const pw = im.naturalWidth || im.width, ph = im.naturalHeight || im.height;
+                    const baseBox = (uName === 'MTG') ? { x: 0.08, y: 0.11, w: 0.84, h: 0.43 } : { x: 0.07, y: 0.08, w: 0.86, h: 0.52 };
+                    const cbW = cbBox ? (Number(cbBox.x1) - Number(cbBox.x0)) : 1;
+                    const cbH = cbBox ? (Number(cbBox.y1) - Number(cbBox.y0)) : 1;
+                    const useCb = Boolean(cbBox && cbW >= 0.35 && cbH >= 0.35 && (cbW * cbH) < 0.88);
+                    const bx = useCb
+                      ? { x: Number(cbBox.x0) + baseBox.x * cbW, y: Number(cbBox.y0) + baseBox.y * cbH, w: baseBox.w * cbW, h: baseBox.h * cbH }
+                      : baseBox;
+                    const sx = Math.max(0, Math.round(bx.x * pw)), sy = Math.max(0, Math.round(bx.y * ph));
+                    const sw = Math.max(8, Math.min(pw - sx, Math.round(bx.w * pw))), sh = Math.max(8, Math.min(ph - sy, Math.round(bx.h * ph)));
+                    const sampleGrid = (sz) => {
+                      const cv = document.createElement('canvas'); cv.width = sz; cv.height = sz;
+                      const c2 = cv.getContext('2d', { willReadFrequently: true });
+                      c2.drawImage(im, sx, sy, sw, sh, 0, 0, sz, sz);
+                      const d = c2.getImageData(0, 0, sz, sz).data;
+                      cv.width = 0; cv.height = 0;
+                      return d;
+                    };
+                    const zNorm = (arr, valid, minStd) => {
+                      let sum = 0, cnt = 0;
+                      for (let i = 0; i < arr.length; i++) if (valid[i]) { sum += arr[i]; cnt++; }
+                      if (!cnt) return new Float32Array(arr.length);
+                      const mean = sum / cnt;
+                      let v2 = 0;
+                      const out = new Float32Array(arr.length);
+                      for (let i = 0; i < arr.length; i++) if (valid[i]) { const dv = arr[i] - mean; out[i] = dv; v2 += dv * dv; }
+                      const sd = Math.max(minStd || 1, Math.sqrt(v2 / cnt) || 1);
+                      let l2 = 0;
+                      for (let i = 0; i < arr.length; i++) if (valid[i]) { out[i] /= sd; l2 += out[i] * out[i]; }
+                      const invL2 = 1 / (Math.sqrt(l2) || 1);
+                      for (let i = 0; i < arr.length; i++) out[i] *= invL2;
+                      return out;
+                    };
+                    // 1) HOG-lite 2x2x8 sur 32x32
+                    const d32 = sampleGrid(32);
+                    const lum32 = new Float32Array(1024);
+                    for (let i = 0; i < 1024; i++) lum32[i] = 0.2126 * d32[i * 4] + 0.7152 * d32[i * 4 + 1] + 0.0722 * d32[i * 4 + 2];
+                    const hog = new Float32Array(32);
+                    for (let y = 1; y < 31; y++) {
+                      const qy = y < 16 ? 0 : 1, row = y * 32;
+                      for (let x = 1; x < 31; x++) {
+                        const k = row + x;
+                        if (lum32[k] >= 246) continue;
+                        const gx = lum32[k + 1] - lum32[k - 1], gy = lum32[k + 32] - lum32[k - 32];
+                        const mag = Math.hypot(gx, gy);
+                        if (mag < 1e-3) continue;
+                        let ang = Math.atan2(gy, gx);
+                        if (ang < 0) ang += Math.PI;
+                        const bin = Math.min(7, Math.floor((ang / Math.PI) * 8));
+                        const qx = x < 16 ? 0 : 1;
+                        hog[(qy * 2 + qx) * 8 + bin] += mag;
+                      }
+                    }
+                    let hL2 = 0; for (let i = 0; i < 32; i++) hL2 += hog[i] * hog[i];
+                    const invH = 1 / (Math.sqrt(hL2) || 1);
+                    for (let i = 0; i < 32; i++) hog[i] *= invH;
+                    // 2) Luminance 8x8
+                    const d8 = sampleGrid(8);
+                    const lum8 = new Float32Array(64), val8 = new Uint8Array(64);
+                    for (let i = 0; i < 64; i++) {
+                      const l = 0.2126 * d8[i * 4] + 0.7152 * d8[i * 4 + 1] + 0.0722 * d8[i * 4 + 2];
+                      lum8[i] = l; val8[i] = l < 246 ? 1 : 0;
+                    }
+                    const zL8 = zNorm(lum8, val8, 1);
+                    // 3) Chrominance RG & YB 4x4
+                    const d4 = sampleGrid(4);
+                    const rg4 = new Float32Array(16), yb4 = new Float32Array(16), val4 = new Uint8Array(16);
+                    for (let i = 0; i < 16; i++) {
+                      const r = d4[i * 4], g = d4[i * 4 + 1], b = d4[i * 4 + 2];
+                      const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                      rg4[i] = r - g; yb4[i] = 0.5 * (r + g) - b; val4[i] = l < 246 ? 1 : 0;
+                    }
+                    const zRG4 = zNorm(rg4, val4, 14), zYB4 = zNorm(yb4, val4, 14);
+                    const wL = Math.sqrt(0.55), wRG = Math.sqrt(0.16), wYB = Math.sqrt(0.14), wH = Math.sqrt(0.15);
+                    const vec = new Array(128);
+                    let tot2 = 0;
+                    for (let i = 0; i < 64; i++) { const v = zL8[i] * wL; vec[i] = v; tot2 += v * v; }
+                    for (let i = 0; i < 16; i++) { const v = zRG4[i] * wRG; vec[64 + i] = v; tot2 += v * v; }
+                    for (let i = 0; i < 16; i++) { const v = zYB4[i] * wYB; vec[80 + i] = v; tot2 += v * v; }
+                    for (let i = 0; i < 32; i++) { const v = hog[i] * wH; vec[96 + i] = v; tot2 += v * v; }
+                    const invTot = 1 / (Math.sqrt(tot2) || 1);
+                    for (let i = 0; i < 128; i++) vec[i] = Math.round(vec[i] * invTot * 10000) / 10000;
+                    return vec;
+                  };
+                  const vec128 = await computeClientVisualVector128(args[0], detectedUniverse || 'Pokemon', ocrMeta && ocrMeta.cardBox ? ocrMeta.cardBox : null);
                   const vResp = await fetch(window.__TCG_VISUAL_INDEX_URL__, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                    body: JSON.stringify({ image: args[0], universe: detectedUniverse || null, ocr_title: primaryTitleStr || '', codes: explicitCodes }),
+                    body: JSON.stringify({ vec128, universe: detectedUniverse || 'Pokemon', ocr_title: primaryTitleStr || '', codes: explicitCodes }),
                     signal: nfSig
                   });
                   if (vResp && vResp.ok) {
                     const vData = await vResp.json();
-                    if (vData && vData.best && Number(vData.confidence || 0) >= 0.78) {
+                    if (vData && vData.best && Number(vData.confidence || 0) >= 0.74) {
                       nfPush(Object.assign({ visual_match: true, visual_score: Number(vData.confidence) }, vData.best), 9);
                     }
                   }
@@ -2798,19 +2955,47 @@ MOBILE_BRIDGE_SHIM = """<script>
             };
           }
 
+          // Doctrine zéro faux positif : un match purement visuel ne coiffe jamais une preuve numérique exacte.
+          const idxStrongProof = allEvaluated.findIndex(x => x.hasStrongNumberProof && !x.visualOnly);
+          if (idxStrongProof > 0 && allEvaluated.slice(0, idxStrongProof).some(x => x.visualOnly)) {
+            const strongEv = allEvaluated.splice(idxStrongProof, 1)[0];
+            allEvaluated.unshift(strongEv);
+          }
           const topEv = allEvaluated[0];
           // Plusieurs éditions distinctes existent-elles dans les candidats validés ?
           const distinctEditions = new Set(allEvaluated.slice(0, 6).map(x => `${x.card.tcg}|${normMob(x.card.set_name)}|${normMob(x.card.card_num)}`));
           const multipleUniverses = new Set(allEvaluated.slice(0, 5).map(x => x.card.tcg).filter(Boolean));
 
           // L'édition exacte est-elle prouvée sans ambiguïté ?
+          // Couverture réciproque du nom : une confirmation sans preuve numérique exige que la
+          // majorité des mots identitaires du candidat soit couverte par la requête — sinon un
+          // homophone partiel ('gamin' ~ 'gaming') confirmerait une carte étrangère.
+          const topSpecCov = parseNameSpec(topEv.card.full_name);
+          let candCoverRatio = 1;
+          if (topSpecCov.idWords.length && querySpec.idWords.length) {
+            let mcCov = 0;
+            for (const cwCov of topSpecCov.idWords) {
+              if (querySpec.idWords.some(qwCov => wordMatchesWithAlias(cwCov, qwCov))) mcCov++;
+            }
+            candCoverRatio = mcCov / topSpecCov.idWords.length;
+          }
           const isExactEditionConfirmed = Boolean(
             isManualQuery ||
             (topEv.hasStrongNumberProof && !topEv.mechConflict && !topEv.editionHintMissing) ||
-            (distinctEditions.size === 1 && multipleUniverses.size === 1 && !topEv.numberConflict && !topEv.mechConflict && !topEv.editionHintMissing)
+            (distinctEditions.size === 1 && multipleUniverses.size === 1 && !topEv.numberConflict && !topEv.mechConflict && !topEv.editionHintMissing && candCoverRatio >= 0.6)
           );
 
-          if (!isExactEditionConfirmed) {
+          // Preuve visuelle décisive : le visuel ne peut confirmer que s'il n'existe AUCUNE lecture
+          // numérique (rien à contredire) et si sa marge sur la meilleure édition rivale est large.
+          const numEvidence = fracList.length > 0 || explicitCodes.length > 0 || Boolean(standaloneNum);
+          const topKey = `${normMob(topEv.card.set_name)}|${normMob(topEv.card.card_num)}`;
+          const bestRival = allEvaluated.slice(1).find(x => `${normMob(x.card.set_name)}|${normMob(x.card.card_num)}` !== topKey);
+          const visualDecisive = Boolean(
+            topEv.visualOnly && !numEvidence && bestRival &&
+            topEv.score >= 100 && (topEv.score - bestRival.score) >= 40 && topEv.score >= bestRival.score * 1.6
+          );
+
+          if (!isExactEditionConfirmed && !visualDecisive) {
             // Le nom est reconnu (ex: "Pikachu EX"), MAIS l'édition exacte (ex: "30 ans" ou sans numéro lisible parmi 10 Pikachu ex)
             // n'est PAS prouvée -> INTERDICTION d'afficher le prix d'une autre édition !
             const safeCandidates = allEvaluated.slice(0, 7).map(ev => {
@@ -2865,6 +3050,36 @@ MOBILE_BRIDGE_SHIM = """<script>
             };
           }
 
+          // Un match purement visuel est affiché honnêtement : identification par l'illustration, à vérifier — jamais « confirmée ».
+          if (topEv.visualOnly) {
+            const visCard = Object.assign({}, topEv.card, { identification_failed: false, price_unverified: false });
+            const visCands = [visCard, ...allEvaluated.slice(1, 8).map(x => x.card)];
+            return {
+              best: visCard,
+              expected_card: null,
+              detected_card: visCard,
+              card_mismatch: false,
+              mismatch_reason: '',
+              candidates: visCands,
+              queries: primaryTitleStr ? [primaryTitleStr] : [],
+              method: 'Identifiée par l’illustration — vérifiez le numéro',
+              scan_details: {
+                identification_mode: 'visual_verified',
+                method: 'Identifiée par l’illustration — vérifiez le numéro',
+                ocr_ran: true,
+                ocr_lines: (ocrMeta.rawPreviewLines || titleSourceList).slice(0, 4),
+                detected_codes: explicitCodes,
+                detected_numbers: fracList,
+                detected_universe: detectedUniverse || visCard.tcg,
+                detected_language: detLang,
+                detected_finish: detFinish,
+                card_mismatch: false,
+                matched_query: primaryTitleStr,
+                candidate_count: visCands.length,
+                elapsed_ms: elapsedMob
+              }
+            };
+          }
           const provNames = { tcgdex: 'TCGdex + Cardmarket', scryfall: 'Scryfall / Cardmarket', ygoprodeck: 'YGOPRODeck / Cardmarket', optcgapi: 'OPTCG', lorcast: 'Lorcast', swudb: 'SWU-DB', digimoncard: 'DigimonCard', riftscribe: 'RiftScribe' };
           const bestCard = Object.assign({}, topEv.card, { identification_failed: false, price_unverified: false });
           const candsFinal = [bestCard, ...allEvaluated.slice(1, 8).map(x => x.card)];
@@ -3618,6 +3833,12 @@ def build():
         vis_url = vis_url_file.read_text(encoding='utf-8').strip()
         if vis_url.startswith('https://'):
             watch_meta_script += f'<script>window.__TCG_VISUAL_INDEX_URL__ = {json.dumps(vis_url)};</script>\n'
+    # Endpoint optionnel de résolveur unifié multi-univers Palier 4 (Cloudflare Worker /resolve)
+    uni_url_file = ROOT / 'mobile_store' / 'unified_resolver_url.txt'
+    if uni_url_file.is_file():
+        uni_url = uni_url_file.read_text(encoding='utf-8').strip()
+        if uni_url.startswith('https://'):
+            watch_meta_script += f'<script>window.__TCG_UNIFIED_RESOLVER_URL__ = {json.dumps(uni_url)};</script>\n'
     # Injecte le shim mobile AVANT le script principal de tcg_ui.html pour éviter tout fetch('/api/...') sur Capacitor.
     if '</head>' in html:
         html = html.replace('</head>', watch_meta_script + MOBILE_BRIDGE_SHIM + '\n</head>', 1)

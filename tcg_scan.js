@@ -9,7 +9,7 @@
  */
 (function (root) {
   'use strict';
-  const VERSION = 'scan-3.2-pro-all12';
+  const VERSION = 'scan-4.0-zero-b64-pro';
   const STABLE_TICKS_REQUIRED = 4;
   const MIN_LIVE_SHARPNESS = 68;
   const MIN_CAPTURE_SHARPNESS = 78;
@@ -1673,14 +1673,13 @@
         if (res.universe) {
           state.lockedUniverse = res.universe;
           if (typeof state._syncUnivBtnUi === 'function') state._syncUnivBtnUi();
-    if (typeof state._syncNativeProBtn === 'function') state._syncNativeProBtn();
         }
         const query = $('tcgScanQuickInput') ? $('tcgScanQuickInput').value.trim() : '';
         if (state.scanMode === 'grading_rv') {
           const side = await classifyCardSide(res.dataUrl);
           if (state.rvStep === 'front') {
             if (side === 'back') { notify('Verso détecté — présentez d’abord le Recto.'); return; }
-            const detCard = await identifyFromImage(res.dataUrl, query, 'camerax_native', { silentSheet: true, nativeSharpness: res.sharpness });
+            const detCard = await identifyFromImage(res.dataUrl, query, 'camerax_native', { silentSheet: true, nativeSharpness: res.sharpness, nativeOcr: res.nativeOcr || null, skipDeskew: Boolean(res.dewarped) });
             state.rvFront = { dataUrl: res.dataUrl, card: detCard || state.selectedCard, scanDetails: Object.assign({}, state.lastScanDetails || {}, { capture_sharpness: res.sharpness }) };
             state.rvStep = 'back';
             if (typeof state._syncScanModeUi === 'function') state._syncScanModeUi();
@@ -1699,7 +1698,7 @@
             return;
           }
         }
-        await identifyFromImage(res.dataUrl, query, 'camerax_native', { nativeSharpness: res.sharpness });
+        await identifyFromImage(res.dataUrl, query, 'camerax_native', { nativeSharpness: res.sharpness, nativeOcr: res.nativeOcr || null, skipDeskew: Boolean(res.dewarped) });
       };
     }
 
@@ -2642,16 +2641,64 @@
         pushUniq(mtgSetCodes, m[1].toUpperCase());
       }
     }
-    // Numéro collector MTG : 'R 0246', 'M 0012', 'C 145/280', 'U 0089', ou '0246'
+    // Numéro collector MTG : gère formes espacées ('M 0246', 'R 145/280'), collées ('MO246', 'M0246', 'UOO89')
+    // et 4 chiffres avec zéro en tête ('0246 LTR • FR'), sans jamais confondre avec un code set ('M21', 'C20') ni une année.
     const mtgCollectorNums = [];
+    const parseMtgCnDigits = (rawDigits) => {
+      const clean = String(rawDigits || '')
+        .replace(/[OoQq]/g, '0')
+        .replace(/[Il|]/g, '1')
+        .replace(/[^0-9]/g, '');
+      if (!clean || clean.length > 4) return '';
+      if (/^(19|20)\d{2}$/.test(clean)) return '';
+      const n = parseInt(clean, 10);
+      if (!Number.isFinite(n) || n <= 0 || n > 2500) return '';
+      return String(n);
+    };
+    const isMtgSetToken = (tok) => mtgSetCodes.includes(String(tok || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
     for (const b of blocks.filter(b => b.zone === 'bottom')) {
       const trimmed = b.text.trim();
-      const mC = trimmed.match(/^[CURMSPLT]{0,2}\s?[O0]?(\d{1,4})(?:\s*\/\s*\d{1,4})?$/i);
-      if (mC && !/^(19|20)\d{2}$/.test(mC[1])) {
-        pushUniq(mtgCollectorNums, String(parseInt(mC[1], 10)));
+      // Ligne composée uniquement du numéro collector (avec ou sans rareté collée/espacée)
+      const mC = trimmed.match(/^[CURMSPLT]{0,2}\s*([O0Il\d]{1,4})(?:\s*\/\s*[O0Il\d]{1,4})?$/i);
+      if (mC && !isMtgSetToken(trimmed) && !/^[O0Il\d]{1,2}\s*\/\s*[O0Il\d]{1,2}$/.test(trimmed)) {
+        const cn = parseMtgCnDigits(mC[1]);
+        if (cn) pushUniq(mtgCollectorNums, cn);
       }
-      for (const mIn of trimmed.matchAll(/\b[CURMSPLT]\s+[O0]?(\d{1,4})(?:\s*\/\s*\d{1,4})?\b/g)) {
-        if (!/^(19|20)\d{2}$/.test(mIn[1])) pushUniq(mtgCollectorNums, String(parseInt(mIn[1], 10)));
+      // Rareté + espace + numéro dans une ligne footer complète (ex: 'M 0246 LTR • FR')
+      for (const mIn of trimmed.matchAll(/\b[CURMSPLT]\s+([O0Il\d]{1,4})(?:\s*\/\s*[O0Il\d]{1,4})?\b/g)) {
+        const cn = parseMtgCnDigits(mIn[1]);
+        if (cn) pushUniq(mtgCollectorNums, cn);
+      }
+      // Rareté COLLÉE au numéro collector 3-4 chiffres (ex: 'MO246', 'M0246', 'R0012', 'UOO89')
+      // Exige 3-4 chiffres (ou O/0 + 2-3 chiffres) pour exclure les codes d'extension à 2 chiffres ('M21', 'C20', 'S99')
+      for (const mFused of trimmed.matchAll(/\b([CURMSPLT])([O0][O0Il\d]{2,3}|[O0Il\d]{3,4})(?:\s*\/\s*[O0Il\d]{1,4})?\b/g)) {
+        if (isMtgSetToken(mFused[1] + mFused[2])) continue;
+        const cn = parseMtgCnDigits(mFused[2]);
+        if (cn) pushUniq(mtgCollectorNums, cn);
+      }
+      // Numéro 4 chiffres commençant par 0/O isolé dans le footer même si la lettre de rareté n'a pas été lue ('0246 LTR')
+      for (const mPad of trimmed.matchAll(/\b([O0][O0Il\d]{3})\b/g)) {
+        const cn = parseMtgCnDigits(mPad[1]);
+        if (cn) pushUniq(mtgCollectorNums, cn);
+      }
+    }
+    // Filet de sécurité MTG : le numérateur d'une fraction bas de carte ('138/303') EST le numéro
+    // collector au format moderne — il passe EN TÊTE des candidats cn, car le format fraction
+    // complet est bien plus fiable qu'une lecture isolée.
+    {
+      const fracSrc = [];
+      for (const b of blocks) {
+        if (!b || !b.text) continue;
+        for (const fm of String(b.text).matchAll(/(?:^|[^\d])(\d{1,3})\s*\/\s*(\d{2,4})(?!\d)/g)) {
+          if (parseInt(fm[1], 10) <= parseInt(fm[2], 10)) pushUniq(fracSrc, fm[1]);
+        }
+      }
+      for (let fci = fracSrc.length - 1; fci >= 0; fci--) {
+        const cnF = parseMtgCnDigits(fracSrc[fci]);
+        if (!cnF) continue;
+        const ix = mtgCollectorNums.indexOf(cnF);
+        if (ix >= 0) mtgCollectorNums.splice(ix, 1);
+        mtgCollectorNums.unshift(cnF);
       }
     }
     // Toutes les lectures brutes de fractions + lignes porteuses (abréviation d'extension)
@@ -2868,7 +2915,7 @@
     return null;
   }
 
-  async function inspectImageClientHints(dataUrl) {
+  async function inspectImageClientHints(dataUrl, precomputedNativeOcr) {
     const out = {
       isFullArtVisual: false, clientOcrText: '', clientLang: null, clientVariant: null,
       structuredOcr: null,
@@ -2978,17 +3025,24 @@
       }
       let ocrRawLines = [];
       let ocrRawBlocks = [];
-      const mlRaw = await nativeRecognizeText(dataUrl);
-      if (mlRaw) {
-        try {
-          const ml = JSON.parse(mlRaw);
-          if (ml && ml.ok && Array.isArray(ml.lines) && ml.lines.length) {
-            ocrRawLines = ml.lines.map(s => String(s || '').trim()).filter(Boolean);
-            ocrRawBlocks = Array.isArray(ml.blocks) ? ml.blocks : [];
-          }
-        } catch (e) {}
+      const usedNativeDirectOcr = Boolean(precomputedNativeOcr && precomputedNativeOcr.ok && Array.isArray(precomputedNativeOcr.lines) && precomputedNativeOcr.lines.length);
+      if (usedNativeDirectOcr) {
+        // Pipeline zéro-Base64 : OCR multi-passes déjà exécuté directement sur le Bitmap brut CameraX en RAM !
+        ocrRawLines = precomputedNativeOcr.lines.map(s => String(s || '').trim()).filter(Boolean);
+        ocrRawBlocks = Array.isArray(precomputedNativeOcr.blocks) ? precomputedNativeOcr.blocks : [];
+      } else {
+        const mlRaw = await nativeRecognizeText(dataUrl);
+        if (mlRaw) {
+          try {
+            const ml = JSON.parse(mlRaw);
+            if (ml && ml.ok && Array.isArray(ml.lines) && ml.lines.length) {
+              ocrRawLines = ml.lines.map(s => String(s || '').trim()).filter(Boolean);
+              ocrRawBlocks = Array.isArray(ml.blocks) ? ml.blocks : [];
+            }
+          } catch (e) {}
+        }
       }
-      if (ocrRawLines.length || window.TCGAndroidBridge) {
+      if (!usedNativeDirectOcr && (ocrRawLines.length || window.TCGAndroidBridge)) {
         try {
           const W0 = img.naturalWidth || w, H0 = img.naturalHeight || h;
           // Localisation de la carte dans la photo à partir de l'emprise du texte lu à la 1re passe : une photo
@@ -3042,7 +3096,8 @@
             const raw = await nativeRecognizeText(zc.toDataURL('image/jpeg', 0.94), roi.mode || 'roi');
             zc.width = 0; zc.height = 0;
             if (!raw) return;
-            const zr = JSON.parse(raw);
+            let zr = null;
+            try { zr = JSON.parse(raw); } catch (e) { return; }
             if (!zr || !zr.ok || !Array.isArray(zr.lines)) return;
             const zb = Array.isArray(zr.blocks) && zr.blocks.length ? zr.blocks : zr.lines.map(t => ({ text: t, yRel: 0.5, hRel: 0.2 }));
             for (const b of zb) {
@@ -3296,12 +3351,13 @@
       } catch (e) {}
     }
 
-    const clientHints = analysisUrl ? await inspectImageClientHints(analysisUrl) : { isFullArtVisual: false, clientOcrText: '', clientLang: null, clientVariant: null, forensics: { hasImage: false, stdL: 42, meanSat: 34, blackInkPct: 6.5, glarePct: 1.8, edgeSharpness: 28, aspectOk: true } };
+    const clientHints = analysisUrl ? await inspectImageClientHints(analysisUrl, opts && opts.nativeOcr ? opts.nativeOcr : null) : { isFullArtVisual: false, clientOcrText: '', clientLang: null, clientVariant: null, forensics: { hasImage: false, stdL: 42, meanSat: 34, blackInkPct: 6.5, glarePct: 1.8, edgeSharpness: 28, aspectOk: true } };
     let candidates = [];
     let best = null;
     let scanDetails = {
       capture_mode: state.lastCaptureSource === 'camerax_native' ? 'Caméra Pro (CameraX)' : (state.lastCaptureSource === 'camera' ? 'Caméra guidée' : (dataUrl ? 'Photo importée' : 'Recherche rapide')),
-      deskewed: wasDeskewed,
+      deskewed: Boolean(wasDeskewed || (opts && opts.skipDeskew)),
+      native_direct_ocr: Boolean(opts && opts.nativeOcr && opts.nativeOcr.ok),
       capture_sharpness: (opts && opts.nativeSharpness != null) ? Number(opts.nativeSharpness) : (state.lastSharpness || null),
       tilt_deg: state.gyroActive ? state.gyroTiltDeg : null,
       method: 'Identification directe',
@@ -4339,6 +4395,7 @@
     if (opts.universe !== undefined) state.lockedUniverse = opts.universe || null;
     if (typeof state._syncScanModeUi === 'function') state._syncScanModeUi();
     if (typeof state._syncUnivBtnUi === 'function') state._syncUnivBtnUi();
+    if (typeof state._syncNativeProBtn === 'function') state._syncNativeProBtn();
 
     const modal = $('tcgScanModal');
     const sheet = $('tcgScanEntrySheet');

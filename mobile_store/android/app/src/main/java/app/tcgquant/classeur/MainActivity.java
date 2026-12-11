@@ -357,9 +357,15 @@ public class MainActivity extends BridgeActivity {
                 hist[y]++;
             }
 
-            // Bornes robustes p4 et p96 pour ignorer les reflets spéculaires et les ombres extrêmes
-            int lowTarget = Math.max(1, (int) (total * 0.04));
-            int highTarget = Math.max(lowTarget + 1, (int) (total * 0.96));
+            // Bornes asymétriques selon la polarité :
+            // - Texte clair sur fond sombre (invertPolarity = true, ex: footer noir Magic M 0246) :
+            //   le texte blanc ne couvre que 2-5 % des pixels -> pHigh = 99.6 % pour ne JAMAIS saturer
+            //   le halo d'antialiasing ni fusionner les lettres fines ('M 0246' -> 'MO246').
+            // - Texte sombre sur fond clair (invertPolarity = false) : pLow = 0.4 %, pHigh = 96 %.
+            double lowFrac = invertPolarity ? 0.05 : 0.004;
+            double highFrac = invertPolarity ? 0.996 : 0.96;
+            int lowTarget = Math.max(1, (int) (total * lowFrac));
+            int highTarget = Math.max(lowTarget + 1, Math.min(total, (int) (total * highFrac)));
             int acc = 0, pLow = 0, pHigh = 255;
             for (int v = 0; v < 256; v++) {
                 acc += hist[v];
@@ -370,7 +376,7 @@ public class MainActivity extends BridgeActivity {
                 acc += hist[v];
                 if (acc >= highTarget) { pHigh = v; break; }
             }
-            int span = Math.max(24, pHigh - pLow);
+            int span = Math.max(32, pHigh - pLow);
 
             int[] stretched = new int[total];
             for (int i = 0; i < total; i++) {
@@ -380,7 +386,8 @@ public class MainActivity extends BridgeActivity {
                 stretched[i] = s;
             }
 
-            // Unsharp Mask 3x3 doux (gain 0.55) pour rendre les micro-caractères plus nets pour ML Kit
+            // Unsharp Mask 3x3 mesuré : gain doux (25 %) sur texte inversé fin pour préserver les espaces, 40 % sinon
+            int sharpGain = invertPolarity ? 25 : 40;
             int[] outPx = new int[total];
             for (int y = 0; y < h; y++) {
                 int row = y * w;
@@ -391,7 +398,7 @@ public class MainActivity extends BridgeActivity {
                     int xR = (x < w - 1) ? x + 1 : x;
                     int c = stretched[row + x];
                     int blur = (stretched[yUp + x] + stretched[yDn + x] + stretched[row + xL] + stretched[row + xR] + (c << 2)) >> 3;
-                    int sharp = c + (((c - blur) * 55) / 100);
+                    int sharp = c + (((c - blur) * sharpGain) / 100);
                     if (sharp < 0) sharp = 0; else if (sharp > 255) sharp = 255;
                     outPx[row + x] = 0xFF000000 | (sharp << 16) | (sharp << 8) | sharp;
                 }
@@ -476,14 +483,16 @@ public class MainActivity extends BridgeActivity {
                     Text t1 = Tasks.await(rec.process(InputImage.fromBitmap(proc1, 0)), 2500, TimeUnit.MILLISECONDS);
                     appendTextBlocks(t1, imgW, imgH, linesList, blocksArr, seen);
                 } else if ("roi_auto_footer".equals(mode)) {
-                    // Détecte automatiquement si le pied de carte est sombre (< 102) : exécute normal + inversé si sombre
+                    // Détecte automatiquement si le pied de carte est sombre (< 102) :
+                    // - passe inversée propre (p99.6 + gain doux 25 %) pour texte blanc sur bordure noire
+                    // - passe sur bitmap brut non étiré pour préserver les espaces inter-caractères natifs
                     float meanY = computeMeanLuma(raw);
-                    proc1 = enhanceAdaptiveBitmap(raw, meanY < 102f);
+                    boolean isDark = meanY < 102f;
+                    proc1 = enhanceAdaptiveBitmap(raw, isDark);
                     Text t1 = Tasks.await(rec.process(InputImage.fromBitmap(proc1, 0)), 2400, TimeUnit.MILLISECONDS);
                     appendTextBlocks(t1, imgW, imgH, linesList, blocksArr, seen);
-                    if (meanY < 120f || linesList.isEmpty()) {
-                        proc2 = enhanceAdaptiveBitmap(raw, !(meanY < 102f));
-                        Text t2 = Tasks.await(rec.process(InputImage.fromBitmap(proc2, 0)), 2200, TimeUnit.MILLISECONDS);
+                    if (isDark || meanY < 125f || linesList.isEmpty()) {
+                        Text t2 = Tasks.await(rec.process(InputImage.fromBitmap(raw, 0)), 2000, TimeUnit.MILLISECONDS);
                         appendTextBlocks(t2, imgW, imgH, linesList, blocksArr, seen);
                     }
                 } else {

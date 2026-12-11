@@ -37,3 +37,5 @@
 -keepclassmembers class app.tcgquant.classeur.MainActivity$PlayBillingBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+-keep class app.tcgquant.classeur.CardOcrEngine { *; }

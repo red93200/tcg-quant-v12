@@ -38,3 +38,6 @@ tools/scan_bench/bench/
 tools/scan_bench/bench_results*.json
 tools/scan_bench/shots/
 tools/scan_bench/*.png
+
+# Sauvegardes locales avant remplacement de fichiers
+*.bak_avant_*

@@ -441,3 +441,66 @@ Verifier au prochain passage si roi_auto_footer n inverse pas a tort certains pi
 4. One Piece : code OPxx-xxx lu, variantes alt-art departagees.
 5. Yu-Gi-Oh : passcode 8 chiffres lu, ratio 59x86 en gradation.
 6. Macro Coins : photo volontairement floue bloquee avant notation.
+
+## 5octies. Architecture V4/V4.1 + campagne de causes racines (2026-12-11, commit suivant)
+
+### V4 integree (fichiers utilisateur) — contenu
+- `CardOcrEngine.java` (NOUVEAU) : quadrilatere 4 coins par ajustement de droites, redressement Skia
+  poly-to-poly, OCR ML Kit multi-passes direct sur Bitmap RAM (zero Base64, chemin `payload.nativeOcr`
+  non testable sur emulateur — reserve au Cam Pro sur appareil reel). V4.1 : singletons recognizers
+  thread-safe + repli `detectGradientQuadFallback()` pour bordures noires sur tapis sombre.
+- `tcg_scan.js` scan-4.0-zero-b64-pro : consomme nativeOcr ; V4.1 corrige `_syncNativeProBtn()` dans open().
+- `tcg_grading.js` geometry-3.0-truequad-fusion : fusion multi-angles anti-reflet, exportCalibrationMetrics.
+- `mobile_store/visual_index/build_visual_index.py` + `cloudflare_worker/` (NOUVEAUX) : shards int8 128-dim,
+  Worker `/visual-match` + `/resolve` — NON DEPLOYES, fichiers repo seulement.
+- `mobile_store/calibrate_grading_bench.py` (NOUVEAU, jamais execute).
+- Shim : hook `unified_resolver_url.txt` ; V4.1 : `allowU` verifie `!unifiedServed` (coupure reelle des
+  appels directs quand le Worker repond).
+
+### LES TROIS CAUSES RACINES trouvees par instrumentation (ne jamais re-diagnostiquer)
+
+1. **Anneau Unique FR `nums: []`** — JAMAIS un probleme de regex (deux correctifs externes de regex
+   n ont rien change, preuve empirique). Cause : `deskewForScan` (tcg_grading.js) tournait AVANT l OCR
+   et sa deformation homographique coupait le footer `M 0246` en deux au bord inferieur de l image —
+   verifie visuellement (deskewee 605x845 vs originale 672x936). La carte etait deja droite ; le warp
+   ne gagnait rien et detruisait tout. Correctif : gardes areaFrac/confiance/padding releves, pas de
+   warp quand la carte remplit deja le cadre.
+2. **Ragavan faux positif `#2 Secret Lair` online_verified** — mecanisme complet : la ligne
+   force/endurance `2/1` matchait le regex de ligne collector entiere -> `mtgCollectorNums[0]='2'` ->
+   requete Scryfall `cn:2` -> l unique Ragavan #2 EST le Secret Lair (reponse techniquement correcte
+   a une question piegee) -> `nfPush` forcait `score=407` + `hasStrongNumberProof:true` -> confirmation.
+   Correctifs : (a) exclusion des formes P/T `^\d{1,2}/\d{1,2}$` dans le regex ligne entiere ;
+   (b) numerateurs de fractions X/YYY propulsés EN TETE des candidats cn (format bien plus fiable) ;
+   (c) veto shim secours 1 : un cnTry qui contredit une fraction lue n est meme pas interroge ;
+   (d) nfPush ne forge plus de preuve numerique pour les matches purement visuels.
+3. **'Gamin' -> 'Gaming Gamer GG' online_verified (no-number)** — `wordMatchesWithAlias` accepte la
+   distance d edition 1 : 'gamin' matche 'gaming' ; la clause `distinctEditions.size===1` confirmait
+   alors sans preuve. Correctif : couverture reciproque exigee — la majorite (>= 0.6) des mots
+   identitaires du candidat doit etre couverte par la requete pour toute confirmation sans preuve
+   numerique.
+
+### Confirmation visuelle retablie (etait cassee par la doctrine)
+La branche `visual_verified` etait INATTEIGNABLE : le portillon partial_edition s ouvrait toujours
+avant -> 0/16 mesure en no-number. Desormais : le visuel peut confirmer SEULEMENT si aucune lecture
+numerique n existe (rien a contredire) ET marge decisive (score >= 100, gap >= 40, ratio >= 1.6x sur
+la meilleure edition rivale). Etiquette honnete `visual_verified` ("verifiez le numero"), jamais
+`online_verified`.
+
+### Mesures finales (emulateur, apres toute la chaine)
+- Banc net : **16/16** (parfait — les 4 MTG dont Anneau FR/EN, Ragavan, Sheoldred en online_verified legitime)
+- Banc --no-number : **5/16** — les 5 reussites en `visual_verified` ; les 11 echecs sont TOUS des
+  hesitations honnetes `partial_edition` — **ZERO faux positif**.
+- Banc --degrade : **5/16** — dont les 4 MTG en online_verified (la chaine cn: resiste au flou/rotation).
+  10 hesitations honnetes + 1 nuance : Sheoldred rendu en impression FRANCAISE (meme carte/set/numero —
+  pas un faux positif d identite, nuance de langue liee a nfLang qui prefere fr quand detLang est
+  incertain ; chantier mineur ouvert).
+- Regression : **39/39**. check_js : bad: 0.
+
+### Points ouverts apres cette campagne
+- no-number : les hesitations restantes viennent d OCR degrade ('NIVEAU2Roitiflam', 'PV&') — la
+  resolution par nom est impossible quand le titre lui-meme est illisible ; piste : exploiter le
+  vecteur visuel 128-dim Palier C une fois le Worker deploye.
+- Chemin natif zero-Base64 (payload.nativeOcr) et bouton Cam Pro : NON TESTES — necessitent le S25.
+- Le Worker Cloudflare n est pas deploye : unifiedServed toujours false, allowU inchange en pratique.
+- `mobile_store/www` est regenere ; les sondes probe_zones/probe_nonumber/probe_scryfall restent dans
+  tools/scan_bench pour diagnostics futurs (le debug window.__* a ete retire du code embarque).

@@ -1,15 +1,13 @@
-name = "tcg-quant-watch"
-main = "src/worker.js"
-compatibility_date = "2025-01-01"
-workers_dev = true
+name = "tcg-quant-visual-resolver"
+main = "tcg_visual_resolver_worker.js"
+compatibility_date = "2026-10-01"
 
-# Observabilité : logs d'exécution gratuits (dashboard → Workers → Logs).
-# Permet de voir erreurs, exceptions et invocations en temps réel.
-[observability]
-enabled = true
+# Option A (recommandée, gratuit jusqu'à 10 Go) : Shards binaires int8 sur Cloudflare R2
+[[r2_buckets]]
+binding = "TCG_R2"
+bucket_name = "tcg-quant-assets"
 
-# Optionnel : restreindre l'accès avec une clé partagée.
-# Déploiement :  npx wrangler secret put WATCH_KEY
-# Puis dans l'app : la clé est envoyée via le header X-TCG-Watch-Key.
-# [vars]
-# WATCH_KEY = ""   # ne PAS mettre la clé ici en clair dans le repo
+# Option B (optionnelle) : Cloudflare Vectorize (décommenter après `npx wrangler vectorize create tcg-visual-128 --dimensions=128 --metric=cosine`)
+# [[vectorize]]
+# binding = "TCG_VECTORIZE"
+# index_name = "tcg-visual-128"

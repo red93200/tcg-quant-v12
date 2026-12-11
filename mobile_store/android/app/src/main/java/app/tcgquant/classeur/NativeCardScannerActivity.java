@@ -517,20 +517,42 @@ public class NativeCardScannerActivity extends AppCompatActivity {
                     Bitmap cropped = cropBitmapToReticle(rawBmp);
                     if (cropped != rawBmp && !rawBmp.isRecycled()) rawBmp.recycle();
 
-                    // Limite mémoire propre (max 2200 px grand côté) tout en gardant un texte 100 % lisible pour ML Kit
-                    Bitmap finalBmp = cropped;
+                    // Limite mémoire propre (max 2200 px grand côté)
+                    Bitmap boundedBmp = cropped;
                     int maxDim = Math.max(cropped.getWidth(), cropped.getHeight());
                     if (maxDim > 2200) {
                         float sc = 2200f / maxDim;
-                        finalBmp = Bitmap.createScaledBitmap(
+                        boundedBmp = Bitmap.createScaledBitmap(
                             cropped,
                             Math.max(1, Math.round(cropped.getWidth() * sc)),
                             Math.max(1, Math.round(cropped.getHeight() * sc)),
                             true
                         );
-                        if (finalBmp != cropped && !cropped.isRecycled()) cropped.recycle();
+                        if (boundedBmp != cropped && !cropped.isRecycled()) cropped.recycle();
                     }
 
+                    // 1) Redressement homographique 4 coins natif (Skia Matrix.setPolyToPoly) directement en RAM
+                    boolean dewarped = false;
+                    float quadConf = 0f;
+                    Bitmap finalBmp = boundedBmp;
+                    if (!"multi".equals(scanMode)) {
+                        CardOcrEngine.DewarpResult dw = CardOcrEngine.detectAndWarpIfNeeded(boundedBmp, getCurrentAspectRatio(), 1260);
+                        if (dw != null && dw.dewarped && dw.bitmap != null) {
+                            finalBmp = dw.bitmap;
+                            dewarped = true;
+                            quadConf = dw.confidence;
+                            if (finalBmp != boundedBmp && !boundedBmp.isRecycled()) boundedBmp.recycle();
+                        }
+                    }
+
+                    // 2) Pipeline OCR multi-passes ML Kit DIRECTEMENT sur le Bitmap brut en RAM (zéro compression JPEG / zéro Base64)
+                    mainHandler.post(() -> statusText.setText("OCR natif direct en RAM…"));
+                    JSONObject nativeOcr = null;
+                    if (!"multi".equals(scanMode)) {
+                        nativeOcr = CardOcrEngine.runDirectMultiPassOcr(finalBmp, universeCycle[universeIdx]);
+                    }
+
+                    // 3) Encodage JPEG unique pour affichage UI / gradation côté WebView
                     ByteArrayOutputStream baos = new ByteArrayOutputStream();
                     finalBmp.compress(Bitmap.CompressFormat.JPEG, 92, baos);
                     String dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
@@ -545,8 +567,13 @@ public class NativeCardScannerActivity extends AppCompatActivity {
                     payload.put("height", outH);
                     payload.put("sharpness", Math.round(lastSharpness));
                     payload.put("autoFocusLocked", true);
+                    payload.put("dewarped", dewarped);
+                    payload.put("quadConfidence", Math.round(quadConf * 100f) / 100f);
                     payload.put("universe", universeCycle[universeIdx]);
                     payload.put("source", "camerax_native");
+                    if (nativeOcr != null && nativeOcr.optBoolean("ok", false)) {
+                        payload.put("nativeOcr", nativeOcr);
+                    }
 
                     File outFile = new File(getCacheDir(), "tcg_native_scan_" + System.currentTimeMillis() + ".json");
                     try (FileOutputStream fos = new FileOutputStream(outFile)) {
@@ -600,13 +627,24 @@ public class NativeCardScannerActivity extends AppCompatActivity {
         int sh = src.getHeight();
         RectF normR = reticleOverlay.getNormalizedReticleRect();
         if (normR == null) return src;
+        int vw = reticleOverlay.getWidth();
+        int vh = reticleOverlay.getHeight();
+        if (vw <= 0 || vh <= 0) return src;
+        // Correction FILL_CENTER : l'aperçu PreviewView est mis à l'échelle pour COUVRIR l'écran
+        // (center-crop). La fraction écran ne se multiplie donc PAS directement par la taille
+        // capteur : il faut retrancher la partie capteur rognée hors-champ, centrée des deux côtés.
+        float coverScale = Math.max(vw / (float) sw, vh / (float) sh);
+        float visW = vw / coverScale;
+        float visH = vh / coverScale;
+        float offX = (sw - visW) * 0.5f;
+        float offY = (sh - visH) * 0.5f;
         // Ajoute +12 % de marge de sécurité autour du réticule pour ne jamais couper une bordure ni le numéro
         float padW = normR.width() * 0.12f;
         float padH = normR.height() * 0.12f;
-        int x = Math.max(0, Math.round((normR.left - padW) * sw));
-        int y = Math.max(0, Math.round((normR.top - padH) * sh));
-        int cw = Math.min(sw - x, Math.round((normR.width() + padW * 2f) * sw));
-        int ch = Math.min(sh - y, Math.round((normR.height() + padH * 2f) * sh));
+        int x = Math.max(0, Math.round((normR.left - padW) * visW + offX));
+        int y = Math.max(0, Math.round((normR.top - padH) * visH + offY));
+        int cw = Math.min(sw - x, Math.round((normR.width() + padW * 2f) * visW));
+        int ch = Math.min(sh - y, Math.round((normR.height() + padH * 2f) * visH));
         if (cw < 240 || ch < 320) return src;
         return Bitmap.createBitmap(src, x, y, cw, ch);
     }

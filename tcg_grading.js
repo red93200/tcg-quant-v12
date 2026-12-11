@@ -14,7 +14,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = 'geometry-2.1-multi';
+  const VERSION = 'geometry-3.0-truequad-fusion';
   const RATIO = 63 / 88;
   const MAX_IMG_W = 1600;
   const MAX_IMG_H = 2200;
@@ -684,7 +684,95 @@
     });
   }
 
-  function connectedMask(imageData, mode, bg) {
+  // Ajustement des 4 droites de bordure par moindres carrés tronqués (exclut coins arrondis 14% & doigts)
+  // puis intersection des 4 côtés pour récupérer le vrai quadrilatère (rotation + perspective trapézoïdale).
+  function fitTrueQuadFromComponent(compIds, compId, w, h, minx, miny, maxx, maxy, cardRatio) {
+    const borderPts = [];
+    let tl = [minx, miny], tr = [maxx, miny], br = [maxx, maxy], bl = [minx, maxy];
+    let minSum = Infinity, maxSum = -Infinity, maxDiff = -Infinity, minDiff = Infinity;
+    for (let y = miny; y <= maxy; y++) {
+      const row = y * w;
+      for (let x = minx; x <= maxx; x++) {
+        const pos = row + x;
+        if (compIds[pos] !== compId) continue;
+        const isEdge = (x === 0 || y === 0 || x === w - 1 || y === h - 1 ||
+          compIds[pos - 1] !== compId || compIds[pos + 1] !== compId ||
+          compIds[pos - w] !== compId || compIds[pos + w] !== compId);
+        if (!isEdge) continue;
+        borderPts.push([x, y]);
+        const s = x + y, d = x - y;
+        if (s < minSum) { minSum = s; tl = [x, y]; }
+        if (s > maxSum) { maxSum = s; br = [x, y]; }
+        if (d > maxDiff) { maxDiff = d; tr = [x, y]; }
+        if (d < minDiff) { minDiff = d; bl = [x, y]; }
+      }
+    }
+    if (borderPts.length < 32) return null;
+    const bw = maxx - minx + 1, bh = maxy - miny + 1;
+    const fitEdge = (p1, p2, maxDist) => {
+      const dx = p2[0] - p1[0], dy = p2[1] - p1[1];
+      const len = Math.hypot(dx, dy);
+      if (len < 16) return null;
+      const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+      const inliers = [];
+      for (let i = 0; i < borderPts.length; i++) {
+        const bp = borderPts[i];
+        const rx = bp[0] - p1[0], ry = bp[1] - p1[1];
+        const t = (rx * ux + ry * uy) / len;
+        if (t < 0.14 || t > 0.86) continue;
+        const perp = Math.abs(rx * nx + ry * ny);
+        if (perp <= maxDist) inliers.push([bp[0], bp[1], perp]);
+      }
+      if (inliers.length < 8) return null;
+      inliers.sort((a, b) => a[2] - b[2]);
+      const keep = Math.max(6, Math.floor(inliers.length * 0.75));
+      let mx = 0, my = 0;
+      for (let i = 0; i < keep; i++) { mx += inliers[i][0]; my += inliers[i][1]; }
+      mx /= keep; my /= keep;
+      let sxx = 0, syy = 0, sxy = 0;
+      for (let i = 0; i < keep; i++) {
+        const vx = inliers[i][0] - mx, vy = inliers[i][1] - my;
+        sxx += vx * vx; syy += vy * vy; sxy += vx * vy;
+      }
+      const theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+      const a = -Math.sin(theta), b = Math.cos(theta);
+      return [a, b, -(a * mx + b * my)];
+    };
+    const intersect = (l1, l2) => {
+      if (!l1 || !l2) return null;
+      const det = l1[0] * l2[1] - l2[0] * l1[1];
+      if (Math.abs(det) < 1e-6) return null;
+      return [(l1[1] * l2[2] - l2[1] * l1[2]) / det, (l2[0] * l1[2] - l1[0] * l2[2]) / det];
+    };
+    const lTop = fitEdge(tl, tr, Math.max(4, bh * 0.06));
+    const lRight = fitEdge(tr, br, Math.max(4, bw * 0.06));
+    const lBot = fitEdge(br, bl, Math.max(4, bh * 0.06));
+    const lLeft = fitEdge(bl, tl, Math.max(4, bw * 0.06));
+    const q = [intersect(lTop, lLeft), intersect(lTop, lRight), intersect(lBot, lRight), intersect(lBot, lLeft)];
+    if (q.some(p => !p || !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) return null;
+    // Validation convexité + bornes + proportions réalistes
+    const mX = w * 0.12, mY = h * 0.12;
+    let sign = 0;
+    for (let i = 0; i < 4; i++) {
+      if (q[i][0] < -mX || q[i][0] > w + mX || q[i][1] < -mY || q[i][1] > h + mY) return null;
+      const p0 = q[i], p1 = q[(i + 1) % 4], p2 = q[(i + 2) % 4];
+      const cross = (p1[0] - p0[0]) * (p2[1] - p1[1]) - (p1[1] - p0[1]) * (p2[0] - p1[0]);
+      if (Math.abs(cross) < 0.01) return null;
+      if (!sign) sign = cross;
+      else if (sign * cross < 0) return null;
+    }
+    const topL = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]);
+    const botL = Math.hypot(q[2][0] - q[3][0], q[2][1] - q[3][1]);
+    const leftL = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]);
+    const rightL = Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]);
+    if (Math.max(topL, botL) / Math.max(1, Math.min(topL, botL)) > 1.38) return null;
+    if (Math.max(leftL, rightL) / Math.max(1, Math.min(leftL, rightL)) > 1.38) return null;
+    const ar = ((topL + botL) * 0.5) / Math.max(1, (leftL + rightL) * 0.5);
+    if (ar < cardRatio * 0.68 || ar > cardRatio * 1.35) return null;
+    return { quadSmall: q, ar };
+  }
+
+  function connectedMask(imageData, mode, bg, cardRatio) {
     const {width: w, height: h, data: d} = imageData;
     const mask = new Uint8Array(w * h);
     for (let i = 0, k = 0; i < d.length; i += 4, k++) {
@@ -697,11 +785,14 @@
       }
     }
     const seen = new Uint8Array(w * h), queue = new Int32Array(w * h);
+    const compIds = new Int32Array(w * h);
+    let compId = 0;
     let best = null;
     for (let i = 0; i < mask.length; i++) {
       if (!mask[i] || seen[i]) continue;
+      compId++;
       let head = 0, tail = 1, minx = w, maxx = 0, miny = h, maxy = 0;
-      queue[0] = i; seen[i] = 1;
+      queue[0] = i; seen[i] = 1; compIds[i] = compId;
       while (head < tail) {
         const pos = queue[head++], x = pos % w, y = (pos / w) | 0;
         if (x < minx) minx = x; if (x > maxx) maxx = x;
@@ -711,15 +802,23 @@
           const q = adjacent[j];
           if (q >= 0 && q < mask.length && mask[q] && !seen[q]) {
             seen[q] = 1;
+            compIds[q] = compId;
             queue[tail++] = q;
           }
         }
       }
       const bw = maxx - minx + 1, bh = maxy - miny + 1, ar = bw / bh;
       const centered = (minx < w * 0.5 && maxx > w * 0.5 && miny < h * 0.5 && maxy > h * 0.5);
-      const plausible = centered && bw > w * 0.34 && bh > h * 0.35 && ar > 0.52 && ar < 0.92;
+      const plausible = centered && bw > w * 0.34 && bh > h * 0.35 && ar > 0.48 && ar < 0.96;
       const score = tail + (plausible ? w * h * 0.14 : 0);
-      if (plausible && (!best || score > best.score)) best = {minx, miny, maxx, maxy, area: tail, score, ar};
+      if (plausible && (!best || score > best.score)) best = {minx, miny, maxx, maxy, area: tail, score, ar, compId};
+    }
+    if (best) {
+      const fitted = fitTrueQuadFromComponent(compIds, best.compId, w, h, best.minx, best.miny, best.maxx, best.maxy, cardRatio || RATIO);
+      if (fitted) {
+        best.trueQuadSmall = fitted.quadSmall;
+        best.ar = fitted.ar;
+      }
     }
     return best;
   }
@@ -743,7 +842,7 @@
     }
     const bg = [0, 1, 2].map(k => median(bgSamples.map(a => a[k])));
     const rawCands = ['generic', 'blue', 'yellow'].map(mode => {
-      const c = connectedMask(pixels, mode, bg);
+      const c = connectedMask(pixels, mode, bg, cardRatio);
       if (!c) return null;
       const bw = c.maxx - c.minx + 1, bh = c.maxy - c.miny + 1;
       const xr = bw / w, yr = bh / h;
@@ -765,11 +864,21 @@
 
     if (candidates.length) {
       const best = candidates[0];
+      if (Array.isArray(best.trueQuadSmall) && best.trueQuadSmall.length === 4) {
+        const qFull = best.trueQuadSmall.map(([px, py]) => [clamp((px + 0.5) / sf, 0, sw), clamp((py + 0.5) / sf, 0, sh)]);
+        return {
+          quad: qFull,
+          confidence: clamp(best.confidence + 0.05, 0, 0.98),
+          reason: 'Quadrilatère 4 coins (' + best.mode + ')',
+          method: 'true_quad',
+          isTrueQuad: true
+        };
+      }
       const x0 = clamp((best.minx + 0.5) / sf, 0, sw);
       const y0 = clamp((best.miny + 0.5) / sf, 0, sh);
       const x1 = clamp((best.maxx + 0.5) / sf, 0, sw);
       const y1 = clamp((best.maxy + 0.5) / sf, 0, sh);
-      return {quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], confidence: best.confidence, reason: 'Contour ' + best.mode, method: 'automatique'};
+      return {quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], confidence: best.confidence, reason: 'Contour ' + best.mode, method: 'automatique', isTrueQuad: false};
     }
 
     const gradQuad = detectGradientQuad(srcCanvas, cardRatio);
@@ -3966,6 +4075,7 @@
         notify(`Carte confirmée comme « ${cardMismatchState.expected.full_name || 'fiche du classeur'} ».`);
       };
     }
+    installMultiAngleFusionCard(p);
     refreshWorthyRadar();
   }
 
@@ -4415,6 +4525,12 @@
       bounded = await loadBoundedSource(dataUrl);
       const sw = bounded.width, sh = bounded.height;
       if (sw < 260 || sh < 340) return { deskewed: false, dataUrl, confidence: 0 };
+      const imgRatio = sw / Math.max(1, sh);
+      if (Math.abs(imgRatio - cardRatio) / cardRatio < 0.045) {
+        // L'image EST deja la carte cadree (scan, export, visuel de reference) : aucun redressement
+        // ne peut l'ameliorer, et la moindre erreur de quad rogne le pied de carte (footer collector).
+        return { deskewed: false, dataUrl, confidence: 0 };
+      }
       const auto = inferQuad(bounded.canvas, cardRatio);
       if (!auto || !Array.isArray(auto.quad) || auto.quad.length !== 4) {
         return { deskewed: false, dataUrl, confidence: 0 };
@@ -4436,8 +4552,8 @@
       const cx = (Math.min(...xs) + Math.max(...xs)) * 0.5;
       const cy = (Math.min(...ys) + Math.max(...ys)) * 0.5;
       const paddedQuad = auto.quad.map(([x, y]) => [
-        clamp(cx + (x - cx) * 1.03, 0, sw - 1),
-        clamp(cy + (y - cy) * 1.03, 0, sh - 1)
+        clamp(cx + (x - cx) * 1.065, 0, sw - 1),
+        clamp(cy + (y - cy) * 1.065, 0, sh - 1)
       ]);
       const warped = warp(bounded.canvas, paddedQuad, cardRatio);
       const outUrl = warped.canvas.toDataURL('image/jpeg', 0.93);
@@ -4455,6 +4571,208 @@
       return { deskewed: false, dataUrl, confidence: 0 };
     } finally {
       if (bounded && bounded.canvas) releaseCanvas(bounded.canvas);
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════════
+  // FUSION MULTI-ANGLES ANTI-REFLET (PALIER 5)
+  // Prend 2 à 4 clichés de la même face sous de légers angles (~5-10°), redresse
+  // chacun par homographie 4 coins dans le même repère canonique, puis supprime les
+  // reflets spéculaires holo en sélectionnant les pixels non-saturés / médians.
+  // ═══════════════════════════════════════════════════════════════════════════════
+  async function fuseMultiAngleFrames(inputs, game) {
+    const list = Array.isArray(inputs) ? inputs.filter(Boolean).slice(0, 4) : [];
+    if (list.length < 2) {
+      throw new Error('Fournissez au moins 2 photos sous de légers angles différents pour la fusion anti-reflet.');
+    }
+    const cfg = getUniverseConfig(game || 'Pokemon');
+    const cardRatio = cfg.cardRatio || RATIO;
+    const targetW = 630;
+    const targetH = Math.round(targetW / cardRatio);
+
+    const alignedPixels = [];
+    const perFrameGlare = [];
+    for (const srcItem of list) {
+      const bounded = await loadBoundedSource(srcItem);
+      try {
+        const auto = inferQuad(bounded.canvas, cardRatio);
+        const quad = (auto && auto.quad) ? auto.quad : fullFrameFallbackQuad(bounded.canvas, cardRatio).quad;
+        let warped;
+        try { warped = warp(bounded.canvas, quad, cardRatio); }
+        catch (e) { warped = warp(bounded.canvas, fullFrameFallbackQuad(bounded.canvas, cardRatio).quad, cardRatio); }
+        const qm = qualityMetrics(warped);
+        perFrameGlare.push(qm.glare_pct);
+        const normCv = document.createElement('canvas');
+        normCv.width = targetW; normCv.height = targetH;
+        const nctx = normCv.getContext('2d', {willReadFrequently: true});
+        nctx.drawImage(warped.canvas, 0, 0, targetW, targetH);
+        alignedPixels.push(nctx.getImageData(0, 0, targetW, targetH).data);
+        releaseCanvas(warped.canvas);
+        releaseCanvas(normCv);
+      } finally {
+        releaseCanvas(bounded.canvas);
+      }
+    }
+
+    const outCv = document.createElement('canvas');
+    outCv.width = targetW; outCv.height = targetH;
+    const octx = outCv.getContext('2d');
+    const outImg = octx.createImageData(targetW, targetH);
+    const outD = outImg.data;
+    const F = alignedPixels.length;
+    let glarePixelsFixed = 0;
+    const totalPx = targetW * targetH;
+
+    for (let i = 0; i < totalPx; i++) {
+      const k = i * 4;
+      let hasGlareAny = false;
+      const nonGlareIdx = [];
+      let minLumIdx = 0, minLum = 999;
+
+      for (let f = 0; f < F; f++) {
+        const d = alignedPixels[f];
+        const r = d[k], g = d[k + 1], b = d[k + 2];
+        const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        const sat = Math.max(r, g, b) - Math.min(r, g, b);
+        if (lum < minLum) { minLum = lum; minLumIdx = f; }
+        const isGlare = (lum > 236 && sat < 36) || (r > 246 && g > 246 && b > 246);
+        if (isGlare) hasGlareAny = true;
+        else nonGlareIdx.push({ f, lum });
+      }
+
+      if (hasGlareAny && nonGlareIdx.length > 0) {
+        // Un reflet spéculaire était présent sur au moins 1 angle -> prendre le médian parmi les angles SANS reflet
+        glarePixelsFixed++;
+        nonGlareIdx.sort((a, b) => a.lum - b.lum);
+        const pick = alignedPixels[nonGlareIdx[nonGlareIdx.length >> 1].f];
+        outD[k] = pick[k]; outD[k + 1] = pick[k + 1]; outD[k + 2] = pick[k + 2]; outD[k + 3] = 255;
+      } else if (hasGlareAny) {
+        // Tous les angles ont un fort éclat -> prendre le moins brûlé
+        const pick = alignedPixels[minLumIdx];
+        outD[k] = pick[k]; outD[k + 1] = pick[k + 1]; outD[k + 2] = pick[k + 2]; outD[k + 3] = 255;
+      } else if (F === 2) {
+        const d0 = alignedPixels[0], d1 = alignedPixels[1];
+        outD[k] = (d0[k] + d1[k]) >> 1;
+        outD[k + 1] = (d0[k + 1] + d1[k + 1]) >> 1;
+        outD[k + 2] = (d0[k + 2] + d1[k + 2]) >> 1;
+        outD[k + 3] = 255;
+      } else {
+        // Médian pixel par pixel sur 3-4 angles (réduit aussi le bruit capteur)
+        nonGlareIdx.sort((a, b) => a.lum - b.lum);
+        const pick = alignedPixels[nonGlareIdx[nonGlareIdx.length >> 1].f];
+        outD[k] = pick[k]; outD[k + 1] = pick[k + 1]; outD[k + 2] = pick[k + 2]; outD[k + 3] = 255;
+      }
+    }
+
+    octx.putImageData(outImg, 0, 0);
+    const fusedQm = qualityMetrics({ pixels: outD, width: targetW, height: targetH });
+    const fusedDataUrl = outCv.toDataURL('image/jpeg', 0.94);
+    releaseCanvas(outCv);
+
+    const avgRawGlare = perFrameGlare.reduce((a, b) => a + b, 0) / Math.max(1, perFrameGlare.length);
+    return {
+      fusedDataUrl,
+      width: targetW,
+      height: targetH,
+      framesUsed: F,
+      perFrameGlare,
+      avgInputGlarePct: Math.round(avgRawGlare * 10) / 10,
+      fusedGlarePct: fusedQm.glare_pct,
+      glareReducedPct: Math.max(0, Math.round((avgRawGlare - fusedQm.glare_pct) * 10) / 10),
+      glarePixelsSuppressedPct: Math.round((glarePixelsFixed * 1000) / Math.max(1, totalPx)) / 10
+    };
+  }
+
+  // Exporte les métriques brutes mesurées (pour étalonnage sur un banc de vérité terrain)
+  function exportCalibrationMetrics() {
+    const f = getFrontRec(), b = getBackRec(), rep = lastComputedReport;
+    if (!f || !rep) return null;
+    return {
+      engine: VERSION,
+      analysis_id: rep.analysisId,
+      game: rep.card?.game || f.game || 'Pokemon',
+      card_name: rep.card?.name || '',
+      front: {
+        lr_pct: f.lr_pct, tb_pct: f.tb_pct, worst_centering: f.symmetry?.worst ?? null,
+        sharpness: f.sharpness, glare_pct: f.glare_pct,
+        corner_scores: f.corners_map, whitening_pct: f.whitening_indicators,
+        edge_scores: f.edges_map, edge_wear_pct: f.edge_wear,
+        surface_anomaly_pct: f.surface_anomaly_pct,
+        detected_by: f.detected_by
+      },
+      back: b ? {
+        lr_pct: b.lr_pct, tb_pct: b.tb_pct, worst_centering: b.symmetry?.worst ?? null,
+        sharpness: b.sharpness, glare_pct: b.glare_pct,
+        corner_scores: b.corners_map, whitening_pct: b.whitening_indicators,
+        edge_scores: b.edges_map, edge_wear_pct: b.edge_wear,
+        surface_anomaly_pct: b.surface_anomaly_pct
+      } : null,
+      subgrades: {
+        centering: rep.subgrades?.centering?.score ?? null,
+        corners: rep.subgrades?.corners?.score ?? null,
+        edges: rep.subgrades?.edges?.score ?? null,
+        surface: rep.subgrades?.surface?.score ?? null
+      },
+      central_grade: rep.grade?.central ?? null,
+      range: [rep.grade?.low ?? null, rep.grade?.high ?? null]
+    };
+  }
+
+  // UI bouton « Fusion 3 angles anti-reflet » dans le panneau Optique de gradation
+  function installMultiAngleFusionCard(containerEl) {
+    if (!containerEl || containerEl.querySelector('#gradingMultiAngleFusionCard')) return;
+    const host = containerEl.querySelector('[data-grading-panel="optics"]');
+    if (!host) return;
+    const card = document.createElement('div');
+    card.id = 'gradingMultiAngleFusionCard';
+    card.className = 'sub-card';
+    card.style.marginTop = '12px';
+    card.innerHTML = `
+      <div class="spread wrap" style="gap:8px;align-items:center">
+        <div style="min-width:200px;flex:1">
+          <span class="eyebrow">✨ FUSION MULTI-ANGLES ANTI-REFLET (HOLO / FULL-ART)</span>
+          <p class="small muted" style="margin-top:2px">Sélectionnez 2 à 4 photos du <strong>Recto</strong> prises sous un léger angle (5–10°) : les reflets spéculaires qui bougent sont effacés, tandis que les vraies rayures restent visibles.</p>
+        </div>
+        <input type="file" id="gradingFusionInput" accept="image/*" multiple hidden>
+        <button type="button" id="gradingFusionBtn" class="primary" style="min-height:44px;padding:8px 14px;font-size:12.5px;font-weight:800">
+          ✨ Fusionner 2–4 photos Recto
+        </button>
+      </div>
+      <div id="gradingFusionStatus" class="small muted" style="margin-top:6px" hidden></div>
+    `;
+    host.insertBefore(card, host.firstChild);
+    const btn = card.querySelector('#gradingFusionBtn');
+    const inp = card.querySelector('#gradingFusionInput');
+    const st = card.querySelector('#gradingFusionStatus');
+    if (btn && inp) {
+      btn.onclick = () => inp.click();
+      inp.onchange = async () => {
+        const files = Array.from(inp.files || []);
+        inp.value = '';
+        if (files.length < 2) {
+          notify('Sélectionnez au moins 2 photos du Recto sous des angles légèrement différents.');
+          return;
+        }
+        btn.disabled = true;
+        if (st) { st.hidden = false; st.textContent = `Alignement homographique & suppression des reflets sur ${files.length} clichés…`; }
+        try {
+          const activeGame = (getMatchedCard() && (getMatchedCard().tcg || getMatchedCard().game)) || (getFrontRec() && getFrontRec().game) || 'Pokemon';
+          const fused = await fuseMultiAngleFrames(files, activeGame);
+          custom.front = null;
+          raw.front = fused.fusedDataUrl;
+          const res = await analyze(fused.fusedDataUrl, false, activeGame);
+          res.detected_by = `Fusion anti-reflet (${fused.framesUsed} angles · -${fused.glareReducedPct} % reflets)`;
+          setFrontRec(res);
+          if ($('frontImg')) { $('frontImg').src = res.dataUrl; $('frontImg').hidden = false; }
+          displayReport();
+          notify(`✨ Fusion ${fused.framesUsed} angles réussie : reflets ${fused.avgInputGlarePct} % → ${fused.fusedGlarePct} % !`);
+        } catch (err) {
+          if (st) { st.hidden = false; st.textContent = 'Erreur fusion : ' + (err.message || err); }
+          notify('Erreur fusion multi-angles : ' + (err.message || err));
+        } finally {
+          btn.disabled = false;
+        }
+      };
     }
   }
 
@@ -4497,6 +4815,8 @@
     getCornerMacros: () => cornerMacros,
     getUniverseConfig,
     deskewForScan,
+    fuseMultiAngleFrames,
+    exportCalibrationMetrics,
     getCurrentReport: () => lastComputedReport,
     reset: side => { custom.front = side === 'back' ? custom.front : null; custom.back = side === 'front' ? custom.back : null; manualSubgrades = null; },
     getRaw: side => raw[side]
