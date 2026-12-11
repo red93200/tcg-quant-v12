@@ -94,7 +94,9 @@ async function handleVisualMatch(request, env) {
     return jsonResp({ ok: false, error: 'vec128_required' }, 400);
   }
   const universe = String(body.universe || 'Pokemon').trim();
-  const slug = universe.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  const SLUG_MAP = { pokemon: 'pokemon', mtg: 'mtg', onepiece: 'one_piece', one_piece: 'one_piece', lorcana: 'lorcana' };
+  const rawSlug = universe.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  const slug = SLUG_MAP[rawSlug] || rawSlug;
 
   // 1) Cloudflare Vectorize prioritaire (ANN natif sur millions de vecteurs)
   if (env.TCG_VECTORIZE && typeof env.TCG_VECTORIZE.query === 'function') {
@@ -172,16 +174,32 @@ async function handleUnifiedResolve(request, env, ctx) {
   if ((!universe || universe === 'Pokemon') && (q || num)) {
     jobs.push((async () => {
       const lg = ['fr', 'en', 'de', 'es', 'ja'].includes(lang) ? lang : 'fr';
-      const u = num
-        ? `https://api.tcgdex.net/v2/${lg}/cards?pagination:itemsPerPage=10&name=${enc('like:' + q)}&localId=${enc('like:' + num)}`
-        : `https://api.tcgdex.net/v2/${lg}/cards?pagination:itemsPerPage=12&name=${enc('like:' + q)}`;
+      const u = (q && num)
+        ? `https://api.tcgdex.net/v2/${lg}/cards?pagination:itemsPerPage=8&name=${enc('like:' + q)}&localId=${enc('like:' + num)}`
+        : `https://api.tcgdex.net/v2/${lg}/cards?pagination:itemsPerPage=10&name=${enc('like:' + q)}`;
       const arr = await fetchJsonSafe(u);
-      for (const s of (Array.isArray(arr) ? arr.slice(0, 8) : [])) {
-        if (!s || !s.id) continue;
+      const stubs = (Array.isArray(arr) ? arr : []).filter(s => s && s.id).slice(0, 6);
+      const details = await Promise.all(stubs.map(s => fetchJsonSafe(`https://api.tcgdex.net/v2/${lg}/cards/${enc(s.id)}`, 2800)));
+      for (let i = 0; i < stubs.length; i++) {
+        const s = stubs[i], d = details[i];
+        let cm = d && d.pricing && d.pricing.cardmarket ? d.pricing.cardmarket : null;
+        if ((!cm || (!cm.trend && !cm.avg7 && !cm['trend-holo'])) && d && lg !== 'en') {
+          const dEn = await fetchJsonSafe(`https://api.tcgdex.net/v2/en/cards/${enc(d.id)}`, 2200);
+          if (dEn && dEn.pricing && dEn.pricing.cardmarket) cm = dEn.pricing.cardmarket;
+        }
+        const candEur = cm ? (cm.trend || cm.avg7 || cm['trend-holo'] || cm['avg7-holo'] || cm.avg30 || 0) : 0;
+        const eur = Number(candEur) > 0 ? Math.round(Number(candEur) * 100) / 100 : null;
+        const tot = d && d.set && d.set.cardCount ? (d.set.cardCount.official || d.set.cardCount.total || '') : '';
+        const loc = String((d && d.localId) || s.localId || '');
+        const imgBase = (d && d.image) || s.image || '';
         out.push({
-          id: `dex:${lg}:${s.id}`, tcg: 'Pokemon', full_name: s.name || s.id,
-          set_name: String(s.id).split('-')[0], card_num: String(s.localId || ''),
-          language: lg === 'ja' ? 'jp' : lg, img: s.image ? `${s.image}/high.webp` : '', provider: 'tcgdex'
+          id: `dex:${lg}:${s.id}`, tcg: 'Pokemon', full_name: (d && d.name) || s.name || s.id,
+          set_name: (d && d.set && d.set.name) || String(s.id).split('-')[0],
+          card_num: (loc && tot && /^\d+$/.test(loc)) ? `${loc}/${tot}` : loc,
+          rarity: (d && d.rarity) || 'Standard',
+          language: lg === 'ja' ? 'jp' : lg, img: imgBase ? `${imgBase}/high.webp` : '',
+          remote_id: s.id, price: eur, effective_price: eur,
+          source: eur ? 'Cardmarket (EUR)' : '', provider: 'tcgdex'
         });
       }
     })());

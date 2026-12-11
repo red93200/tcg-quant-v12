@@ -444,8 +444,8 @@ public class NativeCardScannerActivity extends AppCompatActivity {
             }
             final int pct = Math.round((stableTicks * 100f) / STABLE_TICKS_NEEDED);
             final boolean ready = stableTicks >= STABLE_TICKS_NEEDED;
-
             final double sharpF = sharp;
+
             mainHandler.post(() -> {
                 if (capturing) return;
                 reticleOverlay.setStable(ready);
@@ -625,26 +625,31 @@ public class NativeCardScannerActivity extends AppCompatActivity {
         if ("multi".equals(scanMode)) return src;
         int sw = src.getWidth();
         int sh = src.getHeight();
-        RectF normR = reticleOverlay.getNormalizedReticleRect();
-        if (normR == null) return src;
-        int vw = reticleOverlay.getWidth();
-        int vh = reticleOverlay.getHeight();
-        if (vw <= 0 || vh <= 0) return src;
-        // Correction FILL_CENTER : l'aperçu PreviewView est mis à l'échelle pour COUVRIR l'écran
-        // (center-crop). La fraction écran ne se multiplie donc PAS directement par la taille
-        // capteur : il faut retrancher la partie capteur rognée hors-champ, centrée des deux côtés.
-        float coverScale = Math.max(vw / (float) sw, vh / (float) sh);
-        float visW = vw / coverScale;
-        float visH = vh / coverScale;
-        float offX = (sw - visW) * 0.5f;
-        float offY = (sh - visH) * 0.5f;
-        // Ajoute +12 % de marge de sécurité autour du réticule pour ne jamais couper une bordure ni le numéro
-        float padW = normR.width() * 0.12f;
-        float padH = normR.height() * 0.12f;
-        int x = Math.max(0, Math.round((normR.left - padW) * visW + offX));
-        int y = Math.max(0, Math.round((normR.top - padH) * visH + offY));
-        int cw = Math.min(sw - x, Math.round((normR.width() + padW * 2f) * visW));
-        int ch = Math.min(sh - y, Math.round((normR.height() + padH * 2f) * visH));
+        int vw = (previewView != null) ? previewView.getWidth() : 0;
+        int vh = (previewView != null) ? previewView.getHeight() : 0;
+        RectF screenR = reticleOverlay.getReticleRectPx();
+        if (screenR == null || vw <= 0 || vh <= 0 || sw <= 0 || sh <= 0) return src;
+
+        // Projection exacte FILL_CENTER (object-fit: cover) : sur écran 20:9 (S25) avec capteur 3:4,
+        // PreviewView zoome pour remplir la hauteur et rogne les côtés -> il faut inverser coverScale + offset.
+        float coverScale = Math.max((float) vw / sw, (float) vh / sh);
+        float dispW = sw * coverScale;
+        float dispH = sh * coverScale;
+        float offX = (dispW - vw) * 0.5f;
+        float offY = (dispH - vh) * 0.5f;
+
+        float rawX = (screenR.left + offX) / coverScale;
+        float rawY = (screenR.top + offY) / coverScale;
+        float rawW = screenR.width() / coverScale;
+        float rawH = screenR.height() / coverScale;
+
+        // Ajoute +12 % de marge de sécurité autour du réticule pour ne jamais couper une bordure ni le footer OCR
+        float padW = rawW * 0.12f;
+        float padH = rawH * 0.12f;
+        int x = Math.max(0, Math.round(rawX - padW));
+        int y = Math.max(0, Math.round(rawY - padH));
+        int cw = Math.min(sw - x, Math.round(rawW + padW * 2f));
+        int ch = Math.min(sh - y, Math.round(rawH + padH * 2f));
         if (cw < 240 || ch < 320) return src;
         return Bitmap.createBitmap(src, x, y, cw, ch);
     }
@@ -696,14 +701,9 @@ public class NativeCardScannerActivity extends AppCompatActivity {
             }
         }
 
-        RectF getNormalizedReticleRect() {
-            if (getWidth() <= 0 || getHeight() <= 0) return null;
-            return new RectF(
-                reticleRect.left / getWidth(),
-                reticleRect.top / getHeight(),
-                reticleRect.right / getWidth(),
-                reticleRect.bottom / getHeight()
-            );
+        RectF getReticleRectPx() {
+            if (getWidth() <= 0 || getHeight() <= 0 || reticleRect.width() <= 0f) return null;
+            return new RectF(reticleRect);
         }
 
         @Override

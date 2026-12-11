@@ -1687,6 +1687,12 @@
             return;
           }
           if (state.rvStep === 'back' && state.rvFront) {
+            if (side === 'front' && !state.rvAllowForceBack) {
+              state.rvAllowForceBack = true;
+              notify('Face Recto encore détectée — retournez côté Verso (ou relancez Cam Pro pour forcer).');
+              return;
+            }
+            state.rvAllowForceBack = false;
             const frontSaved = state.rvFront;
             state.rvStep = 'front';
             state.rvFront = null;
@@ -1695,6 +1701,13 @@
               await window.TCGGrading.openForCard(frontSaved.card, { frontImage: frontSaved.dataUrl, backImage: res.dataUrl, scanMeta: frontSaved.scanDetails });
               if (window.TCGPro) window.TCGPro.consumeScanTrial('optical_grading');
             }
+            return;
+          }
+        }
+        if (state.scanMode === 'multi' && !query) {
+          const multiCam = await detectMultiCardRegionsInDataUrl(res.dataUrl);
+          if (multiCam.isMulti && multiCam.crops.length >= 2) {
+            await processMultiCardsAndRedirectToCatalogue(multiCam.crops, []);
             return;
           }
         }
@@ -3042,11 +3055,11 @@
           } catch (e) {}
         }
       }
-      if (!usedNativeDirectOcr && (ocrRawLines.length || window.TCGAndroidBridge)) {
+      if (ocrRawLines.length || window.TCGAndroidBridge) {
         try {
           const W0 = img.naturalWidth || w, H0 = img.naturalHeight || h;
-          // Localisation de la carte dans la photo à partir de l'emprise du texte lu à la 1re passe : une photo
-          // importée contient souvent du fond (table, main) — les bandeaux doivent suivre la carte, pas l'image.
+          // Localisation de la carte dans la photo à partir de l'emprise du texte lu :
+          // utile autant pour les bandeaux ROI que pour le matching visuel si la carte n'a pas été redressée plein cadre.
           const box = { x0: 0, y0: 0, x1: 1, y1: 1 };
           if (ocrRawBlocks.length >= 4) {
             let yT = 1, yB = 0, xL = 1, xR = 0, hasW = false;
@@ -3062,18 +3075,20 @@
               if (hasW && xR - xL > 0.2) {
                 box.x0 = Math.max(0, xL - 0.08 * (xR - xL));
                 box.x1 = Math.min(1, xR + 0.08 * (xR - xL));
-                // Garde-fou par le ratio d'une carte (63 × 88 mm) : le bas réel peut porter du petit texte non lu à la 1re passe
                 const hByRatio = ((box.x1 - box.x0) * W0 * 88 / 63) / H0;
                 if (hByRatio > (box.y1 - box.y0) && hByRatio < (box.y1 - box.y0) * 1.25) box.y1 = Math.min(1, box.y0 + hByRatio);
               }
-              const bh0 = Math.max(0.05, box.y1 - box.y0);
-              for (const b of ocrRawBlocks) {
-                const yc = (Number(b.yRel ?? 0.5) - box.y0) / bh0;
-                b.zone = yc <= 0.24 ? 'top' : (yc >= 0.75 ? 'bottom' : (yc >= 0.46 && yc <= 0.68 ? 'mid_banner' : 'body'));
+              if (!usedNativeDirectOcr) {
+                const bh0 = Math.max(0.05, box.y1 - box.y0);
+                for (const b of ocrRawBlocks) {
+                  const yc = (Number(b.yRel ?? 0.5) - box.y0) / bh0;
+                  b.zone = yc <= 0.24 ? 'top' : (yc >= 0.75 ? 'bottom' : (yc >= 0.46 && yc <= 0.68 ? 'mid_banner' : 'body'));
+                }
               }
             }
           }
           out.cardBox = { x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 };
+          if (!usedNativeDirectOcr) {
           const bw = Math.max(0.05, box.x1 - box.x0), bh = Math.max(0.05, box.y1 - box.y0);
           const preUniverse = quickDetectUniverse(ocrRawLines, ocrRawBlocks);
           const scanProfile = (preUniverse && UNIVERSE_SCAN_PROFILES[preUniverse]) || UNIVERSE_SCAN_PROFILES._default;
@@ -3096,8 +3111,7 @@
             const raw = await nativeRecognizeText(zc.toDataURL('image/jpeg', 0.94), roi.mode || 'roi');
             zc.width = 0; zc.height = 0;
             if (!raw) return;
-            let zr = null;
-            try { zr = JSON.parse(raw); } catch (e) { return; }
+            const zr = JSON.parse(raw);
             if (!zr || !zr.ok || !Array.isArray(zr.lines)) return;
             const zb = Array.isArray(zr.blocks) && zr.blocks.length ? zr.blocks : zr.lines.map(t => ({ text: t, yRel: 0.5, hRel: 0.2 }));
             for (const b of zb) {
@@ -3116,6 +3130,7 @@
 
           for (const roi of (scanProfile.rois || [])) {
             await runProfileRoi(roi);
+          }
           }
         } catch (e) {}
       }

@@ -1761,7 +1761,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                   const uQs = new URLSearchParams();
                   if (searchName) uQs.set('q', searchName);
                   if (detectedUniverse) uQs.set('universe', detectedUniverse);
-                  if (searchNumHead || (ygoPasscodes[0] || '')) uQs.set('num', searchNumHead || ygoPasscodes[0] || '');
+                  const uniNum = searchNumHead || (Array.isArray(ocrMeta.mtgCollectorNums) && ocrMeta.mtgCollectorNums[0]) || (ygoPasscodes[0] || '') || (explicitCodes[0] || ''); if (uniNum) uQs.set('num', String(uniNum));
                   if (Array.isArray(ocrMeta.mtgSetCodes) && ocrMeta.mtgSetCodes[0]) uQs.set('set', ocrMeta.mtgSetCodes[0]);
                   uQs.set('lang', tcgLang);
                   const uRes = await getJson(`${window.__TCG_UNIFIED_RESOLVER_URL__}?${uQs.toString()}`);
@@ -2314,15 +2314,19 @@ MOBILE_BRIDGE_SHIM = """<script>
               };
               const nfLang = detLang === 'jp' ? 'ja' : (['fr', 'en', 'es', 'de', 'it', 'pt'].includes(detLang) ? detLang : 'fr');
               let nfFound = false;
-              const nfPush = (card, proof, visual) => {
+              const nfPush = (card, proof) => {
                 nfFound = true;
                 const key = `${card.tcg}|${normMob(card.full_name)}|${normMob(card.card_num)}`;
                 seenMob.add(key);
+                // Doctrine zéro faux positif : un match purement visuel ne reçoit JAMAIS les drapeaux
+                // de preuve numérique — il garde son score mais est marqué visualOnly et ne peut
+                // ni coiffer une preuve numérique ni prétendre au label « confirmé ».
+                const nfIsVisual = !!card.visual_match;
                 onlineEvaluated.push({
-                  score: visual ? (120 + proof) : (400 + proof), nameValid: true, exactCodeMatch: false,
-                  exactFracMatch: !visual, exactHeadMatch: !visual,
-                  hasStrongNumberProof: !visual, visualOnly: !!visual, numberConflict: false, mechConflict: false,
-                  editionHintMatched: false, editionHintMissing: false, numberFirst: !visual, card
+                  score: 400 + proof, nameValid: true, exactCodeMatch: false, exactFracMatch: !nfIsVisual, exactHeadMatch: !nfIsVisual,
+                  hasStrongNumberProof: !nfIsVisual, numberConflict: false, mechConflict: false,
+                  editionHintMatched: false, editionHintMissing: false, numberFirst: true,
+                  visualOnly: nfIsVisual, card
                 });
               };
               const nfDexCard = async (d, lg) => {
@@ -2503,7 +2507,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                       if (d && d.name && nfNameOk(d.name)) {
                         const cd = await nfDexCard(d, promoLg);
                         cd.visual_match = true;
-                        nfPush(cd, 6, true);
+                        nfPush(cd, 6);
                       }
                     } else if (promoStubs.length >= 2) {
                       const visPromo = await runVisualArtMatch(
@@ -2520,7 +2524,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                           const cd = await nfDexCard(d, promoLg);
                           cd.visual_match = true;
                           cd.visual_score = Math.round(visPromo.c * 100) / 100;
-                          nfPush(cd, 6, true);
+                          nfPush(cd, 6);
                         }
                       }
                     }
@@ -2558,7 +2562,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                           cd.visual_match = true;
                           cd.visual_score = Math.round(visHit.c * 100) / 100;
                           window.__visDbg = Object.assign(window.__visDbg || {}, { step: 'pushed', id: visHit.cand.sb.id });
-                          nfPush(cd, 5, true);
+                          nfPush(cd, 5);
                         }
                       }
                     }
@@ -2584,16 +2588,14 @@ MOBILE_BRIDGE_SHIM = """<script>
                   }
                 }
                 // Secours Magic 1 : si le numéro collector est lu (ex: MO246 -> 246) mais sans code set, croiser nom + cn:{num}
-                const mtgCnCands = [...new Set([
-                  ...(Array.isArray(ocrMeta.mtgCollectorNums) ? ocrMeta.mtgCollectorNums : []),
-                  ...fracList.map(f => normNumPart(String(f).split('/')[0]))
-                ].map(x => String(parseInt(String(x || '').replace(/^[OQ]/, '0'), 10) || '')).filter(x => x && x !== 'NaN' && x !== '0'))].slice(0, 3);
-                const mtgFracHeads = fracList.map(fx => normNumPart(String(fx).split('/')[0])).filter(Boolean);
-                const cnConsistent = cnTry => !mtgFracHeads.length || mtgFracHeads.includes(normNumPart(cnTry));
-                if (!sfHit && mtgCnCands.length && querySpec.idWords.length) {
-                  for (const cnTry of mtgCnCands) {
+                if (!sfHit && Array.isArray(ocrMeta.mtgCollectorNums) && ocrMeta.mtgCollectorNums.length && querySpec.idWords.length) {
+                  // Doctrine : un cn qui contredit une fraction X/YYY lue directement est du bruit OCR
+                  // (force/endurance '2/1') — ne jamais l'interroger, Scryfall répondrait correctement
+                  // à une mauvaise question.
+                  const mtgFracHeads = fracList.map(fx => normNumPart(String(fx).split('/')[0])).filter(Boolean);
+                  for (const cnTry of ocrMeta.mtgCollectorNums.slice(0, 3)) {
                     if (sfHit) break;
-                    if (!cnConsistent(cnTry)) continue;
+                    if (mtgFracHeads.length && !mtgFracHeads.includes(normNumPart(cnTry))) continue;
                     const qMtgCn = `${querySpec.idWords.slice(0, 3).join(' ')} cn:${cnTry}`;
                     const sfCn = await nfGet(`https://api.scryfall.com/cards/search?q=${encodeURIComponent(qMtgCn)}&include_multilingual=true&unique=prints`);
                     const cnRows = ((sfCn && sfCn.data) || []).filter(c => c && (nfNameOk(c.printed_name || '') || nfNameOk(c.name) || nfNameOk(String(c.name || '').split(' // ')[0])));
@@ -2605,10 +2607,8 @@ MOBILE_BRIDGE_SHIM = """<script>
                     }
                   }
                 }
-                // Secours Magic 2 : si le footer noir est illisible mais le nom est lu, arbitrer les éditions via l'artwork Scryfall.
-                // VETO doctrine : un numéro collector lu interdit le pari visuel libre — mieux vaut une hésitation honnête.
-                let sfVisualOnly = false;
-                if (!sfHit && !mtgCnCands.length && detectedUniverse === 'MTG' && args[0] && String(args[0]).startsWith('data:image/') && querySpec.idWords.length) {
+                // Secours Magic 2 : si le footer noir est illisible mais le nom est lu, arbitrer les éditions via l'artwork Scryfall
+                if (!sfHit && detectedUniverse === 'MTG' && args[0] && String(args[0]).startsWith('data:image/') && querySpec.idWords.length) {
                   const qMtg = querySpec.idWords.slice(0, 3).join(' ');
                   const sfList = await nfGet(`https://api.scryfall.com/cards/search?q=${encodeURIComponent(qMtg)}&include_multilingual=true&unique=prints`);
                   const prints = ((sfList && sfList.data) || []).filter(c => c && (c.image_uris || (c.card_faces && c.card_faces[0] && c.card_faces[0].image_uris)));
@@ -2626,7 +2626,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                       0.08,
                       { x: 0.05, y: 0.07, w: 0.90, h: 0.86 }
                     );
-                    if (visMtg) { sfHit = visMtg.cand.cardObj; sfVisualOnly = true; }
+                    if (visMtg) { sfHit = visMtg.cand.cardObj; sfHit.__viaVisual = true; }
                   }
                 }
                 if (sfHit) {
@@ -2636,11 +2636,12 @@ MOBILE_BRIDGE_SHIM = """<script>
                   const eur = parseFloat(pr.eur) || parseFloat(pr.eur_foil) || 0;
                   nfPush({
                     id: 'sf:' + sfHit.id, tcg: 'MTG', full_name: sfHit.printed_name || sfHit.name || '', set_name: sfHit.set_name || '',
+                    visual_match: !!sfHit.__viaVisual,
                     card_num: sfHit.collector_number || '', rarity: sfHit.rarity || '', language: sfHit.lang || 'en',
                     finish: pr.eur_foil && !pr.eur ? 'foil' : 'standard', product_kind: 'card',
                     img: im.normal || im.large || '', image_url: im.normal || im.large || '', remote_id: sfHit.id || '', provider: 'scryfall',
                     price: eur > 0 ? eur : null, effective_price: eur > 0 ? eur : null, source: eur > 0 ? 'Scryfall / Cardmarket (EUR)' : ''
-                  }, 7, sfVisualOnly);
+                  }, 7);
                 }
               }
 
@@ -2800,7 +2801,7 @@ MOBILE_BRIDGE_SHIM = """<script>
                   const computeClientVisualVector128 = async (photoUrl, uName, cbBox) => {
                     const im = await new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = photoUrl; });
                     const pw = im.naturalWidth || im.width, ph = im.naturalHeight || im.height;
-                    const baseBox = (uName === 'MTG') ? { x: 0.08, y: 0.11, w: 0.84, h: 0.43 } : { x: 0.07, y: 0.08, w: 0.86, h: 0.52 };
+                    const baseBox = (uName === 'MTG') ? { x: 0.08, y: 0.11, w: 0.84, h: 0.43 } : (uName === 'One Piece' ? { x: 0.07, y: 0.07, w: 0.86, h: 0.62 } : (uName === 'Lorcana' ? { x: 0.07, y: 0.08, w: 0.86, h: 0.46 } : { x: 0.07, y: 0.08, w: 0.86, h: 0.52 }));
                     const cbW = cbBox ? (Number(cbBox.x1) - Number(cbBox.x0)) : 1;
                     const cbH = cbBox ? (Number(cbBox.y1) - Number(cbBox.y0)) : 1;
                     const useCb = Boolean(cbBox && cbW >= 0.35 && cbH >= 0.35 && (cbW * cbH) < 0.88);
@@ -2966,7 +2967,6 @@ MOBILE_BRIDGE_SHIM = """<script>
           const distinctEditions = new Set(allEvaluated.slice(0, 6).map(x => `${x.card.tcg}|${normMob(x.card.set_name)}|${normMob(x.card.card_num)}`));
           const multipleUniverses = new Set(allEvaluated.slice(0, 5).map(x => x.card.tcg).filter(Boolean));
 
-          // L'édition exacte est-elle prouvée sans ambiguïté ?
           // Couverture réciproque du nom : une confirmation sans preuve numérique exige que la
           // majorité des mots identitaires du candidat soit couverte par la requête — sinon un
           // homophone partiel ('gamin' ~ 'gaming') confirmerait une carte étrangère.
@@ -2979,6 +2979,7 @@ MOBILE_BRIDGE_SHIM = """<script>
             }
             candCoverRatio = mcCov / topSpecCov.idWords.length;
           }
+          // L'édition exacte est-elle prouvée sans ambiguïté ?
           const isExactEditionConfirmed = Boolean(
             isManualQuery ||
             (topEv.hasStrongNumberProof && !topEv.mechConflict && !topEv.editionHintMissing) ||

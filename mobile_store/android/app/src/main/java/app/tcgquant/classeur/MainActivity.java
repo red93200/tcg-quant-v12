@@ -320,93 +320,11 @@ public class MainActivity extends BridgeActivity {
         }
 
         private float computeMeanLuma(Bitmap src) {
-            int w = src.getWidth(), h = src.getHeight();
-            int stepX = Math.max(1, w / 48);
-            int stepY = Math.max(1, h / 24);
-            long sum = 0;
-            int cnt = 0;
-            for (int y = 0; y < h; y += stepY) {
-                for (int x = 0; x < w; x += stepX) {
-                    int px = src.getPixel(x, y);
-                    int r = (px >> 16) & 0xFF, g = (px >> 8) & 0xFF, b = px & 0xFF;
-                    sum += (r * 77 + g * 150 + b * 29) >> 8;
-                    cnt++;
-                }
-            }
-            return cnt > 0 ? (float) sum / cnt : 128f;
+            return CardOcrEngine.computeMeanLuma(src);
         }
 
-        /**
-         * Prétraitement adaptatif par étirement d'histogramme (percentiles 4% - 96%) + Unsharp Mask léger.
-         * Évite de brûler les cartes claires/glacées (ex: Promo Givrali) tout en faisant ressortir
-         * les polices métalliques, foil ou grises fines.
-         */
         private Bitmap enhanceAdaptiveBitmap(Bitmap src, boolean invertPolarity) {
-            int w = src.getWidth(), h = src.getHeight();
-            int total = w * h;
-            int[] pixels = new int[total];
-            src.getPixels(pixels, 0, w, 0, 0, w, h);
-
-            int[] luma = new int[total];
-            int[] hist = new int[256];
-            for (int i = 0; i < total; i++) {
-                int p = pixels[i];
-                int r = (p >> 16) & 0xFF, g = (p >> 8) & 0xFF, b = p & 0xFF;
-                int y = (r * 77 + g * 150 + b * 29) >> 8;
-                luma[i] = y;
-                hist[y]++;
-            }
-
-            // Bornes asymétriques selon la polarité :
-            // - Texte clair sur fond sombre (invertPolarity = true, ex: footer noir Magic M 0246) :
-            //   le texte blanc ne couvre que 2-5 % des pixels -> pHigh = 99.6 % pour ne JAMAIS saturer
-            //   le halo d'antialiasing ni fusionner les lettres fines ('M 0246' -> 'MO246').
-            // - Texte sombre sur fond clair (invertPolarity = false) : pLow = 0.4 %, pHigh = 96 %.
-            double lowFrac = invertPolarity ? 0.05 : 0.004;
-            double highFrac = invertPolarity ? 0.996 : 0.96;
-            int lowTarget = Math.max(1, (int) (total * lowFrac));
-            int highTarget = Math.max(lowTarget + 1, Math.min(total, (int) (total * highFrac)));
-            int acc = 0, pLow = 0, pHigh = 255;
-            for (int v = 0; v < 256; v++) {
-                acc += hist[v];
-                if (acc >= lowTarget) { pLow = v; break; }
-            }
-            acc = 0;
-            for (int v = 0; v < 256; v++) {
-                acc += hist[v];
-                if (acc >= highTarget) { pHigh = v; break; }
-            }
-            int span = Math.max(32, pHigh - pLow);
-
-            int[] stretched = new int[total];
-            for (int i = 0; i < total; i++) {
-                int s = ((luma[i] - pLow) * 255) / span;
-                if (s < 0) s = 0; else if (s > 255) s = 255;
-                if (invertPolarity) s = 255 - s;
-                stretched[i] = s;
-            }
-
-            // Unsharp Mask 3x3 mesuré : gain doux (25 %) sur texte inversé fin pour préserver les espaces, 40 % sinon
-            int sharpGain = invertPolarity ? 25 : 40;
-            int[] outPx = new int[total];
-            for (int y = 0; y < h; y++) {
-                int row = y * w;
-                int yUp = (y > 0) ? (y - 1) * w : row;
-                int yDn = (y < h - 1) ? (y + 1) * w : row;
-                for (int x = 0; x < w; x++) {
-                    int xL = (x > 0) ? x - 1 : x;
-                    int xR = (x < w - 1) ? x + 1 : x;
-                    int c = stretched[row + x];
-                    int blur = (stretched[yUp + x] + stretched[yDn + x] + stretched[row + xL] + stretched[row + xR] + (c << 2)) >> 3;
-                    int sharp = c + (((c - blur) * sharpGain) / 100);
-                    if (sharp < 0) sharp = 0; else if (sharp > 255) sharp = 255;
-                    outPx[row + x] = 0xFF000000 | (sharp << 16) | (sharp << 8) | sharp;
-                }
-            }
-
-            Bitmap outBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-            outBmp.setPixels(outPx, 0, w, 0, 0, w, h);
-            return outBmp;
+            return CardOcrEngine.enhanceAdaptiveBitmap(src, invertPolarity);
         }
 
         private void appendTextBlocks(Text txtRes, int imgW, int imgH, List<String> linesList, JSONArray blocksArr, Set<String> seen) throws Exception {
@@ -466,9 +384,7 @@ public class MainActivity extends BridgeActivity {
                 final int imgW = Math.max(1, raw.getWidth());
                 final int imgH = Math.max(1, raw.getHeight());
                 boolean useJp = "roi_jp".equals(mode);
-                TextRecognizer rec = useJp
-                    ? TextRecognition.getClient(new JapaneseTextRecognizerOptions.Builder().build())
-                    : TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+                TextRecognizer rec = useJp ? CardOcrEngine.getJapaneseRecognizer() : CardOcrEngine.getLatinRecognizer();
 
                 List<String> linesList = new ArrayList<>();
                 JSONArray blocksArr = new JSONArray();
@@ -558,7 +474,7 @@ public class MainActivity extends BridgeActivity {
                 final int imgH = Math.max(1, bmp.getHeight());
 
                 InputImage image = InputImage.fromBitmap(bmp, 0);
-                TextRecognizer latinRec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+                TextRecognizer latinRec = CardOcrEngine.getLatinRecognizer();
                 Text latinText = Tasks.await(latinRec.process(image), 4, TimeUnit.SECONDS);
 
                 List<String> collectedLines = new ArrayList<>();
@@ -676,7 +592,7 @@ public class MainActivity extends BridgeActivity {
                 // Passe 4 : Fallback Japonais (cartes JP / KR / Kanji / Kana)
                 if (latinWordCount < 2) {
                     try {
-                        TextRecognizer jpRec = TextRecognition.getClient(new JapaneseTextRecognizerOptions.Builder().build());
+                        TextRecognizer jpRec = CardOcrEngine.getJapaneseRecognizer();
                         Text jpText = Tasks.await(jpRec.process(image), 3500, TimeUnit.MILLISECONDS);
                         List<Text.TextBlock> jpBlocks = new ArrayList<>(jpText.getTextBlocks());
                         Collections.sort(jpBlocks, (a, b) -> {

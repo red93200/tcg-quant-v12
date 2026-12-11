@@ -666,12 +666,22 @@ public final class CardOcrEngine {
     private static String inferUniverseFast(String fullText, String locked) {
         if (locked != null && !locked.isEmpty()) return locked;
         String low = fullText.toLowerCase(Locale.ROOT);
-        if (low.contains("wizards of the coast") || low.contains("planeswalker") || low.contains("creature —")
-            || low.contains("artefact") || low.contains("enchantement") || low.contains("éphémère")) return "MTG";
-        if (low.contains("konami") || low.contains("studio dice") || low.contains("atk/")) return "Yu-Gi-Oh!";
-        if (low.contains("don!!") || low.contains("eiichiro oda") || low.matches("(?s).*\\b(op|eb|st|prb)\\d{2}-\\d{3}\\b.*")) return "One Piece";
-        if (low.contains("ravensburger") || low.contains("lorcana") || low.contains("illumineer")) return "Lorcana";
-        if (low.contains("pokemon") || low.contains("pokémon") || low.contains("nintendo") || low.contains("game freak") || low.contains("faiblesse")) return "Pokemon";
+        if (low.contains("wizards of the coast") || low.contains("wizards") || low.contains("planeswalker")
+            || low.contains("creature —") || low.contains("créature") || low.contains("creature -")
+            || low.contains("artefact") || low.contains("artifact")
+            || low.contains("enchantement") || low.contains("enchantment")
+            || low.contains("éphémère") || low.contains("ephemere")
+            || low.contains("instant") || low.contains("sorcery") || low.contains("rituel")) return "MTG";
+        if (low.contains("konami") || low.contains("studio dice") || low.contains("kazuki")
+            || low.contains("shueisha") || low.contains("atk/") || low.contains("def/")) return "Yu-Gi-Oh!";
+        if (low.contains("don!!") || low.contains("eiichiro oda") || low.contains("counter +")
+            || low.contains("contre +") || low.matches("(?s).*\\b(op|eb|st|prb)\\d{2}-\\d{3}\\b.*")) return "One Piece";
+        if (low.contains("ravensburger") || low.contains("lorcana") || low.contains("illumineer")
+            || low.contains("dreamborn") || low.contains("storyborn") || low.contains("floodborn")) return "Lorcana";
+        if (low.contains("pokemon") || low.contains("pokémon") || low.contains("nintendo")
+            || low.contains("game freak") || low.contains("faiblesse") || low.contains("weakness")
+            || low.contains("retraite") || low.contains("retreat") || low.contains("dresseur")
+            || low.contains("trainer") || low.matches("(?s).*\\b(pv|hp|kp|ps)\\s*\\d{2,3}\\b.*")) return "Pokemon";
         if (low.contains("digimon") || low.contains("digivolve")) return "Digimon";
         if (low.contains("lucasfilm") || low.contains("star wars")) return "Star Wars";
         if (low.contains("bird studio") || low.contains("dragon ball")) return "Dragon Ball";

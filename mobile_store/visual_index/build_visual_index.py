@@ -323,7 +323,9 @@ def main():
             }, ensure_ascii=False))
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    slug = args.universe.lower().replace(' ', '_') + (f'_{args.set_filter.lower()}' if args.set_filter else '')
+    slug_map = {'pokemon': 'pokemon', 'mtg': 'mtg', 'onepiece': 'one_piece', 'one piece': 'one_piece', 'lorcana': 'lorcana'}
+    base_slug = slug_map.get(args.universe.lower(), args.universe.lower().replace(' ', '_'))
+    slug = base_slug + (f'_{args.set_filter.lower()}' if args.set_filter else '')
     bin_path = OUT_DIR / f'visual_shard_{slug}.bin'
     meta_path = OUT_DIR / f'visual_meta_{slug}.json'
     nd_path = OUT_DIR / f'vectorize_{slug}.ndjson'

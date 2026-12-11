@@ -504,3 +504,45 @@ la meilleure edition rivale). Etiquette honnete `visual_verified` ("verifiez le 
 - Le Worker Cloudflare n est pas deploye : unifiedServed toujours false, allowU inchange en pratique.
 - `mobile_store/www` est regenere ; les sondes probe_zones/probe_nonumber/probe_scryfall restent dans
   tools/scan_bench pour diagnostics futurs (le debug window.__* a ete retire du code embarque).
+
+## 5novem. V4.2 (2026-12-11) — integration + re-application de la couche doctrine
+
+### Ce que la V4.2 apporte (fichiers utilisateur)
+- `tcg_scan.js` : detection multi-cartes (`detectMultiCardRegionsInDataUrl` + redirection catalogue),
+  flux recto/verso gradation (`rvAllowForceBack`), zonage/ROI inhibes quand l OCR natif direct a tourne
+  (`usedNativeDirectOcr` — evite le double travail sur le chemin Cam Pro).
+- `MainActivity.java` : deduplication — `computeMeanLuma` mutualise dans `CardOcrEngine` (refactor propre).
+- `NativeCardScannerActivity.java` : `cropBitmapToReticle` REECRIT — inversion exacte de la projection
+  FILL_CENTER depuis les pixels ecran du reticule (mathematiquement plus propre que le correctif local
+  qu il remplace ; la marge +12% est conservee). ATTENTION : reintroduit l erreur lambda `sharp` non
+  final ligne ~451 — corrige une 3e fois (copie `sharpF`) — verifier a CHAQUE integration future.
+- `CardOcrEngine.java` : computeMeanLuma public static (pour le refactor MainActivity).
+- Worker + visual_index : slugs univers normalises, resolution TCGdex par details complets.
+- Shim : nfLang inclut desormais 'en' (plus de repli fr systematique) ; chemins MTG primaires bouclent
+  set x cn (slice 2x3) — convergence avec la doctrine locale.
+
+### POINT PROCESS CRITIQUE — divergence de copie (a lire absolument)
+La V4.2 a ete produite sur une copie externe SANS les correctifs doctrine du commit a7fb5ef (non pousse
+a l epoque) : nfPush forgeait a nouveau `hasStrongNumberProof:true` pour les matches visuels, plus de
+veto fraction, plus de couverture reciproque, plus de visual_verified. Toute la couche doctrine a du
+etre re-appliquee localement (7 patches shim + 2 patches tcg_scan — ancres intactes, application propre).
+Risque tant que l iteration externe ne repart pas du depot : chaque livraison reintroduit les vices
+corriges. RECOMMANDATION : pousser le depot et iterer depuis un clone git.
+
+### Doctrine re-appliquee sur V4.2 (memes principes que 5octies)
+1. nfPush visual-aware : `visual_match` sur la carte (deja pose par V4.2 sur les chemins visuels promo/
+   Palier C — bonne evolution) => entree marquee `visualOnly`, JAMAIS les drapeaux de preuve numerique.
+2. Secours 2 MTG : hit visuel marque `__viaVisual` et propage dans la carte (V4.2 ne distinguait pas
+   les hits cn des hits visuels — tous pousses proof 7).
+3. Secours 1 MTG : veto — un cn qui contredit une fraction X/YYY lue n est pas interroge ; boucle multi-cn.
+4. Reorder : un visualOnly ne coiffe jamais une preuve numerique exacte.
+5. Couverture reciproque >= 0.6 pour toute confirmation sans preuve numerique.
+6. visualDecisive : confirmation visuelle possible SEULEMENT sans aucune lecture numerique + marge
+   decisive (score >= 100, gap >= 40, ratio >= 1.6x) — etiquette honnete `visual_verified`.
+
+### Mesures finales V4.2 + doctrine (emulateur)
+- Banc net : **16/16** | no-number : **5/16** (5 visual_verified honnetes, 11 hesitations, ZERO faux positif)
+- degrade : **5/16** (4/4 MTG online_verified) — seule nuance : Sheoldred impression francaise en degrade
+  (meme carte/set/numero — detection de langue incertaine sur OCR flou, chantier mineur).
+- Regression : **39/39** | check_js : bad: 0 | compilation Java : BUILD SUCCESSFUL.
+- Sondes : Ragavan #138 MH2 online_verified, Anneau FR #246 online_verified, Gamin hesitation honnete.
