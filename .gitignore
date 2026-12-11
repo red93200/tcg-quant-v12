@@ -41,3 +41,6 @@ tools/scan_bench/*.png
 
 # Sauvegardes locales avant remplacement de fichiers
 *.bak_avant_*
+
+# Catalogue hors-ligne genere (reproducible via build_offline_catalog.py)
+mobile_store/offline_catalog/out/

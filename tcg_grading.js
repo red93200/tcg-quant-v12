@@ -14,7 +14,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = 'geometry-3.0-truequad-fusion';
+  const VERSION = 'geometry-5.0-cielab-ev-pro';
   const RATIO = 63 / 88;
   const MAX_IMG_W = 1600;
   const MAX_IMG_H = 2200;
@@ -2011,6 +2011,396 @@
   }
 
   // Synthèse globale Recto + Verso -> Note Théorique en fourchette [low, high] + valeur centrale + rapport PDF
+  // ═══════════════════════════════════════════════════════════════════════════════
+  // V5 PARTIE 2 : COLORIMÉTRIE CIELAB DU VERSO (ANTI-FAKE PHYSIQUE)
+  // & ARBITRAGE DE GRADATION PAR ESPÉRANCE MATHÉMATIQUE PROBABILISTE (EV)
+  // ═══════════════════════════════════════════════════════════════════════════════
+  const BACK_LAB_PROFILES = {
+    'Pokemon': {
+      label: 'Dos Pokémon (bleu profond + centre clair)',
+      borderRef: { L: 27, a: 7, b: -41 },
+      fieldRef:  { L: 46, a: 1, b: -24 },
+      maxBorderDeltaE: 26,
+      maxHueShiftDeg: 32,
+      minBorderBlueB: -16,
+      maxBorderLightL: 52,
+      maxBorderVioletA: 28
+    },
+    'MTG': {
+      label: 'Dos Magic (bordure noire + champ brun/ocre)',
+      borderRef: { L: 14, a: 1, b: 1 },
+      fieldRef:  { L: 39, a: 12, b: 20 },
+      maxBorderDeltaE: 26,
+      maxFieldDeltaE: 28
+    },
+    'Yu-Gi-Oh!': {
+      label: 'Dos Yu-Gi-Oh! (tourbillon brun chaud)',
+      borderRef: { L: 34, a: 13, b: 21 },
+      fieldRef:  { L: 32, a: 12, b: 19 },
+      maxBorderDeltaE: 28,
+      maxFieldDeltaE: 28
+    },
+    'One Piece': {
+      label: 'Dos One Piece (bleu marine / boussole)',
+      borderRef: { L: 26, a: 3, b: -24 },
+      fieldRef:  { L: 42, a: 6, b: -12 },
+      maxBorderDeltaE: 30,
+      maxFieldDeltaE: 32
+    },
+    'Lorcana': {
+      label: 'Dos Lorcana (bleu nuit & encre dorée)',
+      borderRef: { L: 22, a: 4, b: -18 },
+      fieldRef:  { L: 34, a: 6, b: -8 },
+      maxBorderDeltaE: 30,
+      maxFieldDeltaE: 32
+    }
+  };
+
+  function rgbToLabD65(r8, g8, b8) {
+    let r = r8 / 255, g = g8 / 255, b = b8 / 255;
+    r = r > 0.04045 ? Math.pow((r + 0.055) / 1.055, 2.4) : (r / 12.92);
+    g = g > 0.04045 ? Math.pow((g + 0.055) / 1.055, 2.4) : (g / 12.92);
+    b = b > 0.04045 ? Math.pow((b + 0.055) / 1.055, 2.4) : (b / 12.92);
+    const X = (r * 0.4124564 + g * 0.3575761 + b * 0.1804375) / 0.95047;
+    const Y = (r * 0.2126729 + g * 0.7151522 + b * 0.0721750) / 1.00000;
+    const Z = (r * 0.0193339 + g * 0.1191920 + b * 0.9503041) / 1.08883;
+    const f = t => (t > 0.008856 ? Math.cbrt(t) : (7.787 * t + 16 / 116));
+    const fx = f(X), fy = f(Y), fz = f(Z);
+    return {
+      L: 116 * fy - 16,
+      a: 500 * (fx - fy),
+      b: 200 * (fy - fz)
+    };
+  }
+
+  function deltaE76(p, q) {
+    return Math.hypot(p.L - q.L, p.a - q.a, p.b - q.b);
+  }
+
+  /**
+   * Analyse colorimétrique CIELAB calibrée du verso redressé.
+   * Neutralise partiellement la température d'éclairage (balance des blancs douce sur zones neutres),
+   * exclut les reflets spéculaires (L* > 94) et compare le dos au profil canonique de l'univers.
+   */
+  function analyzeBackColorimetryLab(warpedObj, game) {
+    if (!warpedObj || !warpedObj.canvas) return null;
+    try {
+      const src = warpedObj.canvas;
+      const w = 160, h = 224;
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(src, 0, 0, w, h);
+      const px = ctx.getImageData(0, 0, w, h).data;
+      releaseCanvas(cv);
+
+      // 1) Estimation douce de la dérive d'éclairage sur les pixels quasi-achromatiques (sans brûler les couleurs)
+      let wbR = 0, wbG = 0, wbB = 0, wbN = 0;
+      for (let i = 0; i < px.length; i += 16) {
+        const r = px[i], g = px[i + 1], b = px[i + 2];
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        if (mx > 130 && mx < 240 && (mx - mn) < 26) {
+          wbR += r; wbG += g; wbB += b; wbN++;
+        }
+      }
+      let gainR = 1, gainG = 1, gainB = 1;
+      if (wbN >= 18) {
+        const mR = wbR / wbN, mG = wbG / wbN, mB = wbB / wbN;
+        const mAvg = (mR + mG + mB) / 3;
+        // Correction bornée [0.85, 1.18] pour compenser une ampoule chaude/froide sans masquer une fausse teinte
+        gainR = clamp(mAvg / Math.max(1, mR), 0.85, 1.18);
+        gainG = clamp(mAvg / Math.max(1, mG), 0.85, 1.18);
+        gainB = clamp(mAvg / Math.max(1, mB), 0.85, 1.18);
+      }
+
+      const accBorder = { L: 0, a: 0, b: 0, n: 0, L2: 0 };
+      const accField = { L: 0, a: 0, b: 0, n: 0, L2: 0 };
+      for (let y = 4; y < h - 4; y += 2) {
+        const yn = y / h;
+        for (let x = 4; x < w - 4; x += 2) {
+          const xn = x / w;
+          const k = (y * w + x) * 4;
+          const r = clamp(px[k] * gainR, 0, 255);
+          const g = clamp(px[k + 1] * gainG, 0, 255);
+          const b = clamp(px[k + 2] * gainB, 0, 255);
+          const lab = rgbToLabD65(r, g, b);
+          if (lab.L > 94) continue; // exclut reflets spéculaires saturés
+
+          const inBorderRing = (xn >= 0.03 && xn <= 0.09) || (xn >= 0.91 && xn <= 0.97)
+            || (yn >= 0.03 && yn <= 0.085) || (yn >= 0.915 && yn <= 0.97);
+          const inField = xn >= 0.18 && xn <= 0.82 && yn >= 0.18 && yn <= 0.82;
+
+          if (inBorderRing) {
+            accBorder.L += lab.L; accBorder.a += lab.a; accBorder.b += lab.b;
+            accBorder.L2 += lab.L * lab.L; accBorder.n++;
+          } else if (inField) {
+            accField.L += lab.L; accField.a += lab.a; accField.b += lab.b;
+            accField.L2 += lab.L * lab.L; accField.n++;
+          }
+        }
+      }
+      if (accBorder.n < 30 || accField.n < 40) return null;
+
+      const bLab = {
+        L: Math.round((accBorder.L / accBorder.n) * 10) / 10,
+        a: Math.round((accBorder.a / accBorder.n) * 10) / 10,
+        b: Math.round((accBorder.b / accBorder.n) * 10) / 10
+      };
+      const fLab = {
+        L: Math.round((accField.L / accField.n) * 10) / 10,
+        a: Math.round((accField.a / accField.n) * 10) / 10,
+        b: Math.round((accField.b / accField.n) * 10) / 10
+      };
+      const bChroma = Math.round(Math.hypot(bLab.a, bLab.b) * 10) / 10;
+      const bHue = Math.round(((Math.atan2(bLab.b, bLab.a) * 180 / Math.PI) + 360) % 360);
+
+      const uKey = String(game || 'Pokemon');
+      const prof = BACK_LAB_PROFILES[uKey] || null;
+      let score = 92;
+      let status = 'coherent';
+      let deltaEBorder = null;
+      let deltaEField = null;
+      const flags = [];
+
+      if (prof) {
+        deltaEBorder = Math.round(deltaE76(bLab, prof.borderRef) * 10) / 10;
+        deltaEField = Math.round(deltaE76(fLab, prof.fieldRef) * 10) / 10;
+        if (deltaEBorder > prof.maxBorderDeltaE) {
+          score -= Math.min(38, Math.round((deltaEBorder - prof.maxBorderDeltaE) * 1.4));
+          flags.push(`Écart colorimétrique bordure élevé (ΔE ${deltaEBorder})`);
+        }
+        if (prof.maxFieldDeltaE && deltaEField > prof.maxFieldDeltaE) {
+          score -= Math.min(24, Math.round((deltaEField - prof.maxFieldDeltaE) * 1.1));
+          flags.push(`Teinte du champ central décalée (ΔE ${deltaEField})`);
+        }
+        if (uKey === 'Pokemon') {
+          if (bLab.L > prof.maxBorderLightL) {
+            score -= 22;
+            flags.push(`Dos anormalement pâle/délavé (L* ${bLab.L})`);
+          }
+          if (bLab.b > prof.minBorderBlueB) {
+            score -= 26;
+            flags.push(`Déficit de bleu profond en bordure (b* ${bLab.b})`);
+          }
+          if (bLab.a > prof.maxBorderVioletA) {
+            score -= 18;
+            flags.push(`Dérive magenta/violette marquée (a* +${bLab.a})`);
+          }
+        }
+      } else {
+        // Univers sans gabarit CIELAB dédié : contrôle de contraste minimal (détecte les copies délavées)
+        if (bLab.L > 72 && fLab.L > 72) {
+          score -= 18;
+          flags.push('Dos très pâle / faible densité d’encre');
+        }
+      }
+
+      score = clamp(Math.round(score), 20, 99);
+      if (score < 58) status = 'suspect';
+      else if (score < 78) status = 'vigilance';
+      else status = 'coherent';
+
+      const summary = status === 'coherent'
+        ? `Colorimétrie CIELAB cohérente${prof ? ' (' + prof.label + ')' : ''}${deltaEBorder != null ? ' · ΔE bordure ' + deltaEBorder : ''}`
+        : (flags.length ? flags.join(' · ') : 'Dérive colorimétrique observée : contrôlez sous lumière du jour.');
+
+      return {
+        game: uKey,
+        status,
+        score_100: score,
+        border_lab: bLab,
+        field_lab: fLab,
+        border_chroma: bChroma,
+        border_hue_deg: bHue,
+        delta_e_border: deltaEBorder,
+        delta_e_field: deltaEField,
+        wb_calibrated: wbN >= 18,
+        flags,
+        summary
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /**
+   * Modèle probabiliste d'Espérance Mathématique de Gradation (EV).
+   * Calcule la distribution P(G = g | mesures optiques) sur {6, 7, 8, 8.5, 9, 9.5, 10},
+   * puis EV_nette = sum_g P(g) * (Prix(g) * (1 - commission) - frais - raw).
+   * Indicatif uniquement : dépend des hypothèses de frais et de primes marché par palier.
+   */
+  function computeProbabilisticGradingEV(gradeObj, subgradesObj, rawEur, feeEur, saleFeePct, game) {
+    const raw = Number(rawEur || 0);
+    if (!(raw > 0) || !gradeObj) return null;
+    const fee = Math.max(0, Number(feeEur ?? 25));
+    const commPct = clamp(Number(saleFeePct ?? 12), 0, 45);
+    const netFactor = Math.max(0.5, 1 - commPct / 100);
+    const central = clamp(Number(gradeObj.central || 8.5), 1, 10);
+    const low = clamp(Number(gradeObj.low ?? (central - 0.5)), 1, 10);
+    const high = clamp(Number(gradeObj.high ?? (central + 0.5)), 1, 10);
+    const minSub = subgradesObj
+      ? Math.min(
+          Number(subgradesObj.centering?.score ?? central),
+          Number(subgradesObj.corners?.score ?? central),
+          Number(subgradesObj.edges?.score ?? central),
+          Number(subgradesObj.surface?.score ?? central)
+        )
+      : central;
+    const hasCap = Boolean(gradeObj.cap_reason);
+
+    // Multiplicateurs marché indicatifs par univers (MTG a une prime 10/10 plus modérée que Pokémon/One Piece/Lorcana)
+    const uKey = String(game || 'Pokemon');
+    const multTable = uKey === 'MTG'
+      ? { 6.0: 0.70, 7.0: 0.88, 8.0: 1.08, 8.5: 1.22, 9.0: 1.42, 9.5: 1.80, 10.0: 2.35 }
+      : (uKey === 'Yu-Gi-Oh!'
+        ? { 6.0: 0.65, 7.0: 0.84, 8.0: 1.12, 8.5: 1.32, 9.0: 1.60, 9.5: 2.15, 10.0: 2.90 }
+        : { 6.0: 0.65, 7.0: 0.85, 8.0: 1.12, 8.5: 1.35, 9.0: 1.65, 9.5: 2.25, 10.0: 3.10 });
+
+    const bins = [6.0, 7.0, 8.0, 8.5, 9.0, 9.5, 10.0];
+    const sigma = Math.max(0.45, (high - low) / 2.5);
+    const rawWeights = bins.map(gVal => {
+      if (gVal > high + 0.51) return 0;
+      if (gVal < low - 1.01 && gVal > 6.0) return 0;
+      const z = (gVal - central) / sigma;
+      let w = Math.exp(-0.5 * z * z);
+      // Rigueur empirique du palier 10/10 : si une sous-note < 9,0 ou plafonnement actif, probabilité de 10 fortement réduite
+      if (gVal >= 10.0) {
+        if (hasCap || minSub < 9.0) w *= 0.08;
+        else if (minSub < 9.5) w *= 0.42;
+      } else if (gVal >= 9.5 && (hasCap || minSub < 8.5)) {
+        w *= 0.25;
+      }
+      return w;
+    });
+
+    const wSum = rawWeights.reduce((a, b) => a + b, 0) || 1;
+    let evGrossEur = 0;
+    let evNetEur = 0;
+    let probProfit = 0;
+    let prob95Plus = 0;
+    let prob10 = 0;
+
+    const distribution = bins.map((gVal, i) => {
+      const prob = rawWeights[i] / wSum;
+      const estEur = Math.round(raw * (multTable[gVal] || 1.0) * 100) / 100;
+      const netDelta = Math.round((estEur * netFactor - raw - fee) * 100) / 100;
+      evGrossEur += prob * estEur;
+      evNetEur += prob * netDelta;
+      if (netDelta > 0) probProfit += prob;
+      if (gVal >= 9.5) prob95Plus += prob;
+      if (gVal >= 10.0) prob10 += prob;
+      return {
+        grade: gVal,
+        label: (Number.isInteger(gVal) ? String(gVal) : String(gVal).replace('.', ',')) + '/10',
+        prob_pct: Math.round(prob * 1000) / 10,
+        est_eur: estEur,
+        net_delta_eur: netDelta
+      };
+    });
+
+    evGrossEur = Math.round(evGrossEur * 100) / 100;
+    evNetEur = Math.round(evNetEur * 100) / 100;
+    const probProfitPct = Math.round(probProfit * 1000) / 10;
+    const prob95PlusPct = Math.round(prob95Plus * 1000) / 10;
+    const prob10Pct = Math.round(prob10 * 1000) / 10;
+
+    let decision = 'keep_raw';
+    let verdictLabel = 'Conserver Raw (EV nette négative)';
+    let color = '#dc2626';
+    if (evNetEur >= Math.max(8, fee * 0.30) && probProfitPct >= 55) {
+      decision = 'grade_favorable';
+      verdictLabel = 'EV positive — envoi en gradation envisageable';
+      color = '#059669';
+    } else if (evNetEur >= -5 && probProfitPct >= 35) {
+      decision = 'borderline';
+      verdictLabel = 'Zone neutre — rentable surtout si la carte décroche 9,5–10/10';
+      color = '#d97706';
+    }
+
+    return {
+      raw_eur: raw,
+      fee_eur: fee,
+      sale_fee_pct: commPct,
+      ev_gross_eur: evGrossEur,
+      ev_net_eur: evNetEur,
+      prob_profit_pct: probProfitPct,
+      prob_95_plus_pct: prob95PlusPct,
+      prob_10_pct: prob10Pct,
+      decision,
+      verdict_label: verdictLabel,
+      color,
+      distribution,
+      note: 'Espérance mathématique indicative pondérée sur la fourchette optique mesurée (multiplicateurs marché standards, hors rareté extrême de population).'
+    };
+  }
+
+  function renderPhysicalAndLabCardHtml(report) {
+    if (!report) return '';
+    const lab = report.sides && report.sides.back ? report.sides.back.back_colorimetry : null;
+    const phys = report.authenticity_physical || null;
+    const spec = phys && phys.specular_metrics ? phys.specular_metrics : null;
+    if (!lab && !spec) return '';
+
+    const labBadgeColor = !lab ? '#64748b' : (lab.status === 'coherent' ? '#059669' : (lab.status === 'vigilance' ? '#d97706' : '#dc2626'));
+    const finishNames = { standard: 'Standard (mate)', holo: 'Holo (cadre brillant)', reverse: 'Reverse (corps brillant)', full_art: 'Texturée / Full-Art' };
+
+    return `
+      <div class="sub-card" id="gradingPhysicalLabCard" style="margin-top:12px;border:1.5px solid ${lab ? labBadgeColor + '55' : 'var(--line)'}">
+        <div class="spread wrap" style="gap:8px;margin-bottom:6px">
+          <span class="eyebrow">🔬 CONTRÔLE PHYSIQUE — CIELAB VERSO &amp; RELIEF SPÉCULAIRE</span>
+          ${lab ? `<span class="mono" style="padding:2px 9px;border-radius:999px;background:${labBadgeColor};color:#fff;font-size:11px;font-weight:800">Verso CIELAB ${lab.score_100}/100</span>` : ''}
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;font-size:12px">
+          ${lab ? `
+            <div style="padding:8px 10px;border-radius:10px;background:var(--side);border:1px solid var(--line)">
+              <div style="font-weight:800;color:${labBadgeColor}">${lab.status === 'coherent' ? '✓' : '⚠'} Colorimétrie Verso (${escapeText(lab.game)})</div>
+              <div class="small" style="margin-top:3px">${escapeText(lab.summary)}</div>
+              <div class="small muted mono" style="margin-top:4px">Bordure L*=${lab.border_lab.L} a*=${lab.border_lab.a} b*=${lab.border_lab.b} · Chroma ${lab.border_chroma}${lab.wb_calibrated ? ' · WB auto' : ''}</div>
+            </div>
+          ` : ''}
+          ${spec ? `
+            <div style="padding:8px 10px;border-radius:10px;background:var(--side);border:1px solid var(--line)">
+              <div style="font-weight:800;color:#0E7C90">✨ Paire Flash / Sans-Flash</div>
+              <div class="small" style="margin-top:3px">Finition mesurée : <strong>${escapeText(finishNames[spec.detectedFinish] || spec.detectedFinish || 'Standard')}</strong></div>
+              <div class="small muted mono" style="margin-top:4px">Artwork Δ=${spec.artworkSpecular} · Corps Δ=${spec.bodySpecular} · Anisotropie ${spec.textureAnisotropy} · Plis/rayures ${spec.creaseAnomalyPct}%</div>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderProbabilisticEvHtml(evObj) {
+    if (!evObj) return '';
+    const moneyFmt = v => (typeof window.fmtMoney === 'function' ? window.fmtMoney(v) : (v.toFixed(2).replace('.', ',') + ' €'));
+    const signNet = evObj.ev_net_eur >= 0 ? '+' : '';
+    const activeBins = evObj.distribution.filter(d => d.prob_pct >= 1.0);
+    return `
+      <div style="width:100%;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--side);border:1.5px solid ${evObj.color}66">
+        <div class="spread wrap" style="gap:8px;margin-bottom:6px">
+          <div>
+            <span class="eyebrow">ARBITRAGE PAR ESPÉRANCE MATHÉMATIQUE (EV PROBABILISTE)</span>
+            <div style="font-weight:850;font-size:13.5px;color:${evObj.color};margin-top:2px">${escapeText(evObj.verdict_label)}</div>
+          </div>
+          <div class="mono" style="text-align:right">
+            <div style="font-size:18px;font-weight:900;color:${evObj.color}">${signNet}${escapeText(moneyFmt(evObj.ev_net_eur))} <span class="small muted" style="font-weight:600">EV nette</span></div>
+            <div class="small muted">P(rentable) : <strong>${evObj.prob_profit_pct.toFixed(0)} %</strong> · P(≥9,5) : <strong>${evObj.prob_95_plus_pct.toFixed(0)} %</strong></div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px;margin-top:8px">
+          ${activeBins.map(b => `
+            <div style="padding:6px 7px;border-radius:8px;border:1px solid var(--line);background:var(--card);text-align:center">
+              <div class="mono" style="font-weight:800;font-size:12px">${escapeText(b.label)}</div>
+              <div class="mono" style="font-size:12.5px;color:#0E7C90;font-weight:800">${b.prob_pct.toFixed(0)} %</div>
+              <div class="small muted mono" style="font-size:10.5px">${b.net_delta_eur >= 0 ? '+' : ''}${b.net_delta_eur.toFixed(0)} €</div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="small muted" style="margin-top:6px;font-size:11px">${escapeText(evObj.note)}</div>
+      </div>
+    `;
+  }
+
   function computeFullReport(front, back, card, scanMeta) {
     const f = front || null;
     const b = back || null;
@@ -2066,13 +2456,27 @@
     // 4. Surface
     const fSurf = f && f.surface != null ? f.surface : null;
     const bSurf = b && b.cut_ok && b.surface != null ? b.surface : null;
-    const surfaceScore = (fSurf != null && bSurf != null)
+    let surfaceScore = (fSurf != null && bSurf != null)
       ? roundHalf(Math.min(fSurf, bSurf) * 0.65 + ((fSurf + bSurf) / 2) * 0.35)
       : roundHalf(fSurf ?? bSurf ?? 8.5);
-    const hasGlare = Boolean(f?.glare_warning || b?.glare_warning);
+    const activeMeta = scanMeta || lastScanMeta || {};
+    const specMeta = (activeMeta && activeMeta.specular_metrics && typeof activeMeta.specular_metrics === 'object') ? activeMeta.specular_metrics : null;
+    const glareFreeCapture = Boolean(activeMeta && activeMeta.glare_free_capture);
+    const creasePct = specMeta ? Number(specMeta.creaseAnomalyPct || 0) : 0;
+    if (!manualSubgrades?.surface && specMeta && creasePct >= 5.0) {
+      surfaceScore = Math.min(surfaceScore, 8.0);
+    } else if (!manualSubgrades?.surface && specMeta && creasePct >= 2.8) {
+      surfaceScore = Math.min(surfaceScore, 8.5);
+    }
+    const hasGlare = Boolean((f?.glare_warning && !glareFreeCapture) || b?.glare_warning);
     let surfaceNote = surfaceScore >= 9.0
       ? 'Aucune anomalie haute fréquence détectée hors illustration'
       : 'Irrégularités locales de surface détectées hors illustration';
+    if (specMeta && creasePct >= 2.8) {
+      surfaceNote += ` · Discontinuités spéculaires Flash/Sans-Flash (${creasePct.toFixed(1)} %)`;
+    } else if (glareFreeCapture) {
+      surfaceNote += ' · Surface mesurée sur albédo sans reflets';
+    }
     if (hasGlare) {
       surfaceNote += ' (reflets saturés exclus de la pénalité : incertitude élargie)';
     }
@@ -2125,6 +2529,13 @@
     if (hasLowRes) issues.push('Résolution modérée de la carte dans le cadre.');
     if (missingBack) issues.push('Photo du Verso non fournie : usure du liseré arrière non vérifiée.');
     if (uncalibrated && !isSynthetic) issues.push('Calibration manuelle des 4 coins recommandée pour confirmer le centrage.');
+    const backLab = (b && b.back_colorimetry) ? b.back_colorimetry : null;
+    if (backLab && backLab.status === 'suspect') {
+      issues.push('Colorimétrie CIELAB du verso inhabituelle (' + backLab.summary + ') : vérifiez l’authenticité avant envoi.');
+    }
+    if (specMeta && creasePct >= 2.8) {
+      issues.push('Anomalies spéculaires détectées en mode Relief Flash/Sans-Flash (' + creasePct.toFixed(1) + ' %) : inspectez la surface à 30° pour micro-rayures ou plis.');
+    }
 
     let rangeWidth = 1.0;
     let qLevel = 'bonne';
@@ -2213,6 +2624,14 @@
           is_target: Math.abs(pt.grade - central) <= 0.6
         };
       });
+      const probEv = computeProbabilisticGradingEV(
+        { low, central, high, cap_reason: capReason },
+        subgrades,
+        priceEur,
+        feeEur,
+        saleFeePct,
+        game
+      );
       valuation = {
         raw_eur: priceEur,
         default_fee_eur: feeEur,
@@ -2220,10 +2639,13 @@
         break_even_eur: breakEvenEur,
         projected_central_eur: projectedCentralEur,
         net_gain_at_central: netGainAtCentral,
-        worth_grading: central >= 8.5 && netGainAtCentral > 0,
-        verdict_label: (central >= 8.5 && netGainAtCentral > 0)
+        probabilistic_ev: probEv,
+        ev_net_eur: probEv ? probEv.ev_net_eur : netGainAtCentral,
+        prob_profit_pct: probEv ? probEv.prob_profit_pct : null,
+        worth_grading: probEv ? (probEv.decision === 'grade_favorable') : (central >= 8.5 && netGainAtCentral > 0),
+        verdict_label: probEv ? probEv.verdict_label : ((central >= 8.5 && netGainAtCentral > 0)
           ? 'Potentiel favorable (marge positive estimée)'
-          : 'À conserver Raw en pochette (marge insuffisante)',
+          : 'À conserver Raw en pochette (marge insuffisante)'),
         scenarios
       };
     }
@@ -2241,7 +2663,7 @@
         set: c.set_name || c.set || '',
         number: c.card_num || c.number || '',
         language: c.language || 'fr',
-        finish: c.finish || 'standard',
+        finish: (activeMeta && activeMeta.physical_finish) || c.finish || 'standard',
         rarity: c.rarity || '',
         game: c.tcg || c.game || 'Pokemon'
       },
@@ -2290,6 +2712,7 @@
           is_synthetic: Boolean(b.is_synthetic),
           guides: b.guides || null,
           corners: b.corner_crops || {},
+          back_colorimetry: b.back_colorimetry || null,
           notes: b.reasons || []
         } : null
       },
@@ -2324,6 +2747,12 @@
         note: 'Cote de référence observée hors frais.'
       } : null,
       valuation,
+      authenticity_physical: {
+        back_colorimetry: backLab || null,
+        physical_finish: (activeMeta && activeMeta.physical_finish) || null,
+        specular_metrics: specMeta || null,
+        glare_free_capture: glareFreeCapture
+      },
       limits: []
     };
     report.scan = buildScanSummary(f, b, c, subgrades, report.grade, scanMeta || lastScanMeta, priceEur);
@@ -2361,6 +2790,7 @@
       const wi = inspectCorners(warped, isBack, resolvedGame);
       const ei = inspectEdges(warped, isBack, resolvedGame);
       const si = inspectSurface(warped, qm, resolvedGame);
+      const backColorimetry = isBack ? analyzeBackColorimetryLab(warped, resolvedGame) : null;
       const warpedUrl = warped.canvas.toDataURL('image/jpeg', 0.91);
       releaseCanvas(warped.canvas);
 
@@ -2431,6 +2861,7 @@
         whitening_indicators: wi.whitening,
         edge_wear: ei.edgeWear,
         surface_anomaly_pct: si.anomalyPct,
+        back_colorimetry: backColorimetry,
         reasons
       };
       sideResult.grade = computeFullReport(isBack ? null : sideResult, isBack ? sideResult : null, { tcg: resolvedGame }).grade;
@@ -3543,6 +3974,7 @@
               ${renderSubgradeGauge('Surface', sg.surface)}
             </div>
           </div>
+          <div id="gradingPhysicalLabHost">${renderPhysicalAndLabCardHtml(report)}</div>
         </div>
 
         <div data-grading-panel="optics" ${activeReportTab === 'optics' ? '' : 'hidden'}>
@@ -3771,6 +4203,10 @@
       } else if (rawV > 0 && feeV > rawV) {
         note = 'Coût d’envoi supérieur à la cote Raw : vérifiez que la demande en note haute couvre au moins ce seuil.';
       }
+      const curRep = lastComputedReport || report;
+      const liveEv = rawV > 0
+        ? computeProbabilisticGradingEV(curG, curRep ? curRep.subgrades : sg, rawV, feeV, salePct, curRep?.card?.game || 'Pokemon')
+        : null;
       out.innerHTML = `
         <div>
           <span class="small muted">Prix minimum gradué pour couvrir Raw + coût + frais :</span>
@@ -3778,6 +4214,7 @@
           <span class="small muted mono" style="margin-left:6px">(+${escapeText(moneyFmt(delta))}${mult ? ' · ×' + mult.toFixed(2) : ''})</span>
         </div>
         <span class="small muted">${escapeText(note)}</span>
+        ${liveEv ? renderProbabilisticEvHtml(liveEv) : ''}
       `;
     };
     ['beRawInput', 'beFeeInput', 'beSaleFeeInput'].forEach(id => {
@@ -4816,6 +5253,8 @@
     getUniverseConfig,
     deskewForScan,
     fuseMultiAngleFrames,
+    analyzeBackColorimetryLab,
+    computeProbabilisticGradingEV,
     exportCalibrationMetrics,
     getCurrentReport: () => lastComputedReport,
     reset: side => { custom.front = side === 'back' ? custom.front : null; custom.back = side === 'front' ? custom.back : null; manualSubgrades = null; },

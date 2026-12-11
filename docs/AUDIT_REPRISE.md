@@ -546,3 +546,29 @@ corriges. RECOMMANDATION : pousser le depot et iterer depuis un clone git.
   (meme carte/set/numero — detection de langue incertaine sur OCR flou, chantier mineur).
 - Regression : **39/39** | check_js : bad: 0 | compilation Java : BUILD SUCCESSFUL.
 - Sondes : Ragavan #138 MH2 online_verified, Anneau FR #246 online_verified, Gamin hesitation honnete.
+
+## 5decies. V5 Partie 2 (2026-12-11) — gradation CIELAB + catalogue hors-ligne
+
+### Contenu integre
+- `tcg_grading.js` geometry-5.0-cielab-ev-pro (+448/-15, purement additif) : colorimetrie CIELAB du
+  verso (`analyzeBackColorimetryLab`, deltaE76, balance des blancs douce) avec carte physique dans la
+  Synthese ; metriques Flash/Sans-Flash branchees dans computeFullReport ; arbitrage de gradation par
+  Esperance Mathematique probabiliste (`computeProbabilisticGradingEV`) dans Rentabilite & Export.
+- `mobile_store/offline_catalog/build_offline_catalog.py` (NOUVEAU) : generateur autonome du catalogue
+  hors-ligne IndexedDB — dry-run-local valide (3 cartes, json+gz+manifest). `out/` ajoute au gitignore.
+- ATTENTION inversion de noms dans la livraison : le fichier nomme `build_offline_catalog.py` contenait
+  tcg_grading.js, et `gemini-code-*.py` etait le vrai generateur. Croisement detecte et corrige a l integration.
+
+### Regression evitee de justesse — leçon a retenir
+La V5 avait PERDU deux gardes du deskew presentes dans le commit precedent :
+1. le test de ratio d image (`|imgRatio - cardRatio| < 4.5%` => pas de warp : l image est deja la carte
+   cadree — c est LE garde qui protege le footer OCR de l Anneau Unique ; son absence => hesitation 5
+   editions, `nums: []` re-mesure) ;
+2. la marge du quad 1.065 reduite a 1.03.
+Restaures => Anneau FR #246 online_verified a nouveau. CONSERVER ces gardes dans toute evolution future
+du deskew : elles sont la correction de la cause racine documentee en 5octies.
+
+### Mesures finales V5 (emulateur)
+- Banc net : **16/16** | no-number : **5/16** (zero faux positif) | degrade : **5/16** (4/4 MTG)
+- Regression : **39/39** | check_js : bad: 0
+- Nuance connue inchangee : Sheoldred impression francaise en degrade (meme carte/set/numero).
