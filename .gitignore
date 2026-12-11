@@ -44,3 +44,5 @@ tools/scan_bench/*.png
 
 # Catalogue hors-ligne genere (reproducible via build_offline_catalog.py)
 mobile_store/offline_catalog/out/
+
+sync_head.zip
