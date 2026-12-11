@@ -23,9 +23,9 @@ crons = ["*/3 * * * *"]
 
 # Namespace KV à créer une fois :  .\node_modules\.bin\wrangler.cmd kv namespace create WATCH_KV
 # puis décommenter les 3 lignes ci-dessous en collant l'id retourné.
-# [[kv_namespaces]]
-# binding = "WATCH_KV"
-# id = "REMPLACER_PAR_L_ID_DU_NAMESPACE"
+[[kv_namespaces]]
+binding = "WATCH_KV"
+id = "bf6409ba45a448e5a3e914da9bb67c89"
 
 # Secrets push FCM (HTTP v1, topics) — jamais en clair ici :
 #   wrangler secret put FCM_PROJECT_ID      (tcg-quant-b2036)

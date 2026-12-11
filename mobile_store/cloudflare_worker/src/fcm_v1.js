@@ -134,8 +134,8 @@ export async function sendFcmTopicAlert(env, { key, title, body, url, priceEur, 
           shop: String(shop || '')
         },
         android: {
-          priority: 'high',
-          ttl: 3600 * 1000,
+          priority: 'HIGH',
+          ttl: '3600s',
           notification: {
             channel_id: 'tcg_drops_high',
             sound: 'default',
