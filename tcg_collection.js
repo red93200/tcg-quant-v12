@@ -1319,16 +1319,27 @@ function renderBinderSpreadMode(root, list, wMeta) {
     el.onclick = open;
     el.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } };
   });
-  root.querySelectorAll('[data-binder-empty]').forEach(el => {
-    const openAdd = () => {
-      ownedCatalogPinnedOpen = true;
-      ownedCatalogDismissedSig = '';
-      syncOwnedCatalogQuickPanel();
-      if ($('ownedSearch')) $('ownedSearch').focus();
+  // Délégation stable sur root : les « + » des emplacements vides restent cliquables
+  // après chaque re-rendu (innerHTML), changement de classeur ou renderAll().
+  if (!root.__emptyAddDelegated) {
+    root.__emptyAddDelegated = true;
+    const emptySlotOf = ev => {
+      const t = ev.target;
+      const slot = t && t.closest ? t.closest('[data-binder-empty]') : null;
+      return slot && root.contains(slot) ? slot : null;
     };
-    el.onclick = openAdd;
-    el.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openAdd(); } };
-  });
+    root.addEventListener('click', ev => {
+      if (!emptySlotOf(ev)) return;
+      ev.preventDefault();
+      openAddToBinderFlow();
+    });
+    root.addEventListener('keydown', ev => {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      if (!emptySlotOf(ev)) return;
+      ev.preventDefault();
+      openAddToBinderFlow();
+    });
+  }
 }
 
 let ownedCatalogPinnedOpen = false;
@@ -1604,6 +1615,53 @@ function syncOwnedCatalogQuickPanel() {
     onDismiss: sig => { ownedCatalogPinnedOpen = false; ownedCatalogDismissedSig = sig; },
     tradeSide: 'give'
   });
+}
+
+// Flux « Ajouter une carte » depuis un emplacement vide du classeur courant.
+// Mobile : Bottom Sheet TCGUi à 3 choix (scanner / catalogue / manuel).
+// Repli : le panneau catalogue rapide historique, avec la barre de recherche
+// réellement visible (classe .search-open requise <= 760px).
+function openAddToBinderFlow() {
+  const binder = String($('ownedBinder')?.value || '').trim() || 'Principal';
+  if (window.TCGUi && typeof window.TCGUi.openBottomSheet === 'function') {
+    const sheet = window.TCGUi.openBottomSheet({
+      id: 'tcgAddToBinderSheet',
+      title: `Ajouter dans « ${binder} »`,
+      bodyHtml: `
+        <div class="stack" style="gap:8px">
+          <button type="button" id="tcgAddSheetScanBtn" class="primary" style="min-height:48px;font-weight:800;text-align:left;padding:10px 14px">📷 Scanner une carte<span class="small muted" style="display:block;font-weight:600">Photo → ajout direct dans « ${esc(binder)} »</span></button>
+          <button type="button" id="tcgAddSheetCatalogBtn" class="ghost" style="min-height:48px;font-weight:800;text-align:left;padding:10px 14px">🔍 Choisir au catalogue<span class="small muted" style="display:block;font-weight:600">Rechercher la carte exacte puis l'ajouter</span></button>
+          <button type="button" id="tcgAddSheetManualBtn" class="ghost" style="min-height:48px;font-weight:800;text-align:left;padding:10px 14px">✎ Saisie manuelle<span class="small muted" style="display:block;font-weight:600">Nom, édition et numéro à la main</span></button>
+        </div>`
+    });
+    if (sheet && sheet.body) {
+      const pick = id => sheet.body.querySelector('#' + id);
+      if (pick('tcgAddSheetScanBtn')) pick('tcgAddSheetScanBtn').onclick = () => {
+        sheet.close();
+        if (window.TCGScan && typeof window.TCGScan.open === 'function') {
+          window.TCGScan.open({ scanMode: 'solo', defaultBinder: binder });
+        }
+      };
+      if (pick('tcgAddSheetCatalogBtn')) pick('tcgAddSheetCatalogBtn').onclick = () => {
+        sheet.close();
+        redirectToFullCatalogue('', $('ownedGame')?.value || 'Global', '', 'give');
+      };
+      if (pick('tcgAddSheetManualBtn')) pick('tcgAddSheetManualBtn').onclick = () => {
+        sheet.close();
+        openEditor({ provider: 'manual', tcg: 'Pokemon', language: 'fr', finish: 'standard', condition: 'Near Mint', quantity: 1, binder_tag: binder });
+      };
+    }
+    return;
+  }
+  ownedCatalogPinnedOpen = true;
+  ownedCatalogDismissedSig = '';
+  syncOwnedCatalogQuickPanel();
+  const ws = $('openBinderWorkspace');
+  if (ws) ws.classList.add('search-open');
+  const panel = $('ownedCatalogQuickPanel');
+  if (panel && !panel.hidden) panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  const inp = $('ownedSearch');
+  if (inp && inp.offsetHeight > 0) setTimeout(() => inp.focus(), 60);
 }
 
 

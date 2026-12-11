@@ -593,6 +593,8 @@ header{margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line
 .tcg-binder-pocket:focus-visible .tcg-binder-pocket-caption{opacity:1}
 @media (hover:none){
   .tcg-binder-pocket-caption{display:none !important}
+  /* Le « + Ajouter » n'a pas de hover au tactile : il doit rester visible en permanence */
+  .tcg-binder-pocket.empty .tcg-binder-empty-hint{opacity:.92}
 }
 .tcg-binder-pocket-badges{
   position:absolute;top:4px;left:4px;right:4px;z-index:3;
