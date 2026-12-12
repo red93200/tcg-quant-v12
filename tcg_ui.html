@@ -3424,6 +3424,46 @@ button.primary:active{
   .mobile-subnav-btn.active{color:var(--tab-c,var(--accent))!important;box-shadow:inset 0 3px 0 var(--tab-c,var(--accent))!important}
 }
 
+/* === FIX SCROLL ANDROID : HEADER STICKY OPAQUE + MASQUE SAFE-AREA === */
+html {
+  scroll-padding-top: calc(64px + var(--safe-top));
+}
+
+@media (max-width: 760px) {
+  body::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--safe-top);
+    background: var(--bg);
+    z-index: 60;
+    pointer-events: none;
+  }
+
+  main {
+    padding-top: 0 !important;
+  }
+
+  main > header.spread {
+    position: sticky !important;
+    top: var(--safe-top) !important;
+    z-index: 40 !important;
+    min-height: 48px !important;
+    max-height: none !important;
+    margin: 0 -10px 8px !important;
+    padding: 8px 12px !important;
+    background: var(--bg) !important;
+    border-bottom: 1px solid var(--line) !important;
+    border-radius: 0 !important;
+  }
+
+  .subpage-sticky-topbar {
+    top: calc(48px + var(--safe-top)) !important;
+  }
+}
+
 </style>
 </head>
 <body>
@@ -5320,6 +5360,7 @@ button.primary:active{
     <span><strong>TCG Quant · V12.5</strong> — Archive locale · Estimations indicatives d’aide à la décision — voir Mentions légales &amp; Méthode.</span>
     <button type="button" id="openLegalModalFooterBtn" class="ghost small" style="min-height:38px;padding:4px 12px;border:1px solid var(--line)">Mentions légales &amp; Méthode</button>
   </footer>
+</main>
 
 <div id="overlay" class="overlay" hidden></div>
 

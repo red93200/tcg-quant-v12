@@ -74,6 +74,20 @@
     if (typeof window.toast === 'function') window.toast(msg);
   }
 
+  const TRANSPARENT_POSTER =
+    'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+  function setScanStreamState(hasLiveStream, message, isError = false) {
+    const modal = $('tcgScanModal');
+    const video = $('tcgScanVideo');
+    const pill = document.querySelector('#tcgScanModal .tcg-scan-stability-wrap');
+    const stEl = $('tcgScanStatusText');
+    if (video) video.hidden = !hasLiveStream;
+    if (modal) modal.classList.toggle('is-no-stream', !hasLiveStream);
+    if (pill) pill.classList.toggle('is-error', Boolean(isError));
+    if (stEl && message) stEl.textContent = message;
+  }
+
   const SILHOUETTE_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 252 352">
       <rect width="252" height="352" rx="16" fill="#1E212C" stroke="#D8A24A" stroke-width="3"/>
@@ -172,8 +186,8 @@
         align-items: center;
         justify-content: center;
         overflow: hidden;
-        background: transparent;
-        padding: 0;
+        background: radial-gradient(circle at center, #1c2233 0%, #0f131d 100%);
+        padding: 58px 16px 76px;
         pointer-events: none;
       }
       .tcg-scan-stage > * { pointer-events: auto; }
@@ -189,19 +203,33 @@
         object-fit: cover;
         z-index: 1;
       }
+      .tcg-scan-video::-webkit-media-controls,
+      .tcg-scan-video::-webkit-media-controls-panel,
+      .tcg-scan-video::-webkit-media-controls-start-playback-button {
+        display: none !important;
+        -webkit-appearance: none;
+      }
       .tcg-scan-reticle-wrap {
         position: relative;
         z-index: 2;
-        height: min(52vh, 400px);
+        width: min(64vw, 250px);
+        max-width: 100%;
+        max-height: 100%;
+        height: auto;
         aspect-ratio: 63 / 88;
-        max-width: min(76vw, 290px);
         border-radius: 14px;
-        box-shadow: 0 0 0 9999px rgba(8, 10, 16, 0.46);
+        box-shadow: 0 0 0 9999px rgba(11, 15, 26, 0.58);
+        border: 1.5px solid rgba(216, 162, 74, 0.55);
         display: flex;
         align-items: center;
         justify-content: center;
         overflow: hidden;
         pointer-events: none;
+      }
+      #tcgScanModal.is-no-stream .tcg-scan-beam,
+      #tcgScanModal.is-no-stream .tcg-scan-stability-track,
+      #tcgScanModal.is-no-stream #tcgScanStabilityPct {
+        display: none !important;
       }
       .tcg-scan-reticle-wrap[hidden] { display: none !important; }
       .tcg-scan-corner {
@@ -283,12 +311,19 @@
 
       .tcg-scan-stability-wrap {
         width: min(380px, 92vw);
-        background: rgba(21, 23, 31, 0.55);
+        background: rgba(19, 28, 48, 0.92);
         -webkit-backdrop-filter: blur(10px);
         backdrop-filter: blur(10px);
-        border: 1px solid rgba(217, 207, 186, 0.22);
-        border-radius: 999px;
-        padding: 6px 14px;
+        border: 1px solid rgba(216, 162, 74, 0.45);
+        border-radius: 12px;
+        padding: 8px 12px;
+      }
+      .tcg-scan-stability-wrap.is-error {
+        border-color: rgba(245, 158, 11, 0.7);
+        background: rgba(45, 28, 12, 0.92);
+      }
+      .tcg-scan-stability-wrap.is-error .tcg-scan-main-lens {
+        background: #F59E0B;
       }
       .tcg-scan-stability-wrap .spread {
         display: flex;
@@ -1499,7 +1534,7 @@
 
     rootEl.innerHTML = `
       <div class="tcg-scan-stage">
-        <video id="tcgScanVideo" class="tcg-scan-video" autoplay playsinline muted></video>
+        <video id="tcgScanVideo" class="tcg-scan-video" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" autoplay playsinline muted hidden></video>
         <canvas id="tcgScanBackdropCanvas" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:1;pointer-events:none" hidden></canvas>
 
         <div class="tcg-scan-multi-marks" id="tcgScanMultiMarks" hidden aria-hidden="true">
@@ -1550,7 +1585,7 @@
         <div class="tcg-scan-stability-wrap">
           <div class="spread small" style="font-size:11px;color:#EDE6D6">
             <span class="tcg-scan-main-lens" id="tcgScanMainLens" title="Voyant optique d'identification"></span>
-            <span id="tcgScanStatusText" style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Appuyez sur Identifier</span>
+            <span id="tcgScanStatusText" style="flex:1;min-width:0;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">Appuyez sur Identifier</span>
             <strong class="mono" id="tcgScanStabilityPct">0 %</strong>
           </div>
           <div class="tcg-scan-stability-track">
@@ -1985,6 +2020,8 @@
 
   function showPreviewBackdrop(dataUrl) {
     const bd = $('tcgScanBackdropCanvas');
+    const video = $('tcgScanVideo');
+    if (video) video.hidden = true;
     if (!bd || !dataUrl) return;
     const seq = (state._backdropSeq = (state._backdropSeq || 0) + 1);
     const img = new Image();
@@ -2095,8 +2132,7 @@
     stopCameraStream();
     const video = $('tcgScanVideo');
     if (!video || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-      const s = $('tcgScanStatusText');
-      if (s) s.textContent = 'Importez une photo ou saisissez un nom, puis cliquez sur « Lancer le scan ».';
+      setScanStreamState(false, 'Caméra WebView indisponible — utilisez Cam Pro ou importez une photo.', true);
       return false;
     }
     try {
@@ -2115,15 +2151,19 @@
       }
       state.stream = stream;
       video.srcObject = stream;
-      await video.play().catch(() => {});
+      await video.play();
+      const bd = $('tcgScanBackdropCanvas');
+      if (bd) bd.hidden = true;
+      const ret = $('tcgScanReticle');
+      if (ret) ret.hidden = false;
+      setScanStreamState(true, 'Cadrez une carte dans le rectangle.', false);
       const vTrack = stream.getVideoTracks()[0];
       if (vTrack) await applyOptimalCameraConstraints(vTrack, { torch: state.torchOn });
       startStabilityLoop();
       return true;
     } catch (e) {
       console.warn('[TCGScan] getUserMedia failed:', e && e.name, e && e.message);
-      const s = $('tcgScanStatusText');
-      if (s) s.textContent = 'Caméra indisponible — importez une photo ou saisissez le nom de la carte.';
+      setScanStreamState(false, 'Caméra indisponible — touchez Cam Pro ou importez une photo.', true);
       return false;
     }
   }
@@ -2150,6 +2190,7 @@
     const video = $('tcgScanVideo');
     if (video) {
       try { video.pause(); video.srcObject = null; } catch (e) {}
+      video.hidden = true;
     }
   }
 
@@ -3611,7 +3652,7 @@
       state.identifying = false;
       if (launchBtn) {
         launchBtn.disabled = false;
-        launchBtn.textContent = '📷 Identifier';
+        launchBtn.innerHTML = (window.TCGUi ? window.TCGUi.icon('scan') : '') + ' Identifier';
       }
     }
 
@@ -4020,7 +4061,7 @@
       <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
         <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:8px">
           <button type="button" id="tcgScanAddBtn" class="tcg-pokedex-btn-primary" style="min-height:48px">
-            📁 ${esc(primaryBtnLabel)}
+            ${window.TCGUi ? window.TCGUi.icon('image') : ''} ${esc(primaryBtnLabel)}
           </button>
           <button type="button" id="tcgScanWishBtn" class="tcg-pokedex-btn-secondary" style="min-height:48px;font-size:13px;font-weight:800;border-color:#EF444466;color:#991B1B;display:inline-flex;align-items:center;justify-content:center;gap:6px">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-7.5-4.8-9.5-9.2C1.2 8.2 3.3 4.5 7 4.5c2.1 0 3.9 1.1 5 2.9 1.1-1.8 2.9-2.9 5-2.9 3.7 0 5.8 3.7 4.5 6.8-2 4.4-9.5 9.2-9.5 9.2Z"/></svg>
@@ -4437,7 +4478,7 @@
     if ($('tcgScanFrontBackBtn')) {
       const fbBtn = $('tcgScanFrontBackBtn');
       if (pendingVerso) {
-        fbBtn.textContent = '🔄 Verso détecté → Gradation 1–10';
+        fbBtn.innerHTML = (window.TCGUi ? window.TCGUi.icon('grading') : '') + ' Verso détecté → Gradation 1–10';
         fbBtn.onclick = async () => {
           if (window.TCGPro && !window.TCGPro.requireFeature('optical_grading')) return;
           const f = await dataUrlToImageFile(pendingVerso.dataUrl, 'verso.jpg');

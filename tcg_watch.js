@@ -645,6 +645,72 @@
         flex-direction: column;
         gap: 10px;
       }
+      .watch-subnav-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+      }
+      .watch-subnav-row #watchSubTabs {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 3px;
+        overflow: visible !important;
+      }
+      .watch-subnav-row #watchSubTabs button {
+        min-height: 40px !important;
+        padding: 6px 4px !important;
+        font-size: 12px !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .watch-notif-gear-btn {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 10px;
+        border-radius: 11px;
+        border: 1.5px solid var(--card-border);
+        background: var(--panel);
+        color: var(--text);
+        flex-shrink: 0;
+      }
+      .watch-notif-gear-btn.active {
+        background: var(--accent);
+        color: #fff;
+        border-color: var(--accent);
+      }
+      .watch-btn-outline {
+        min-height: 44px;
+        padding: 8px 16px;
+        border-radius: 12px;
+        border: 1.5px solid var(--card-border) !important;
+        background: var(--panel2) !important;
+        color: var(--text) !important;
+        font-weight: 750;
+      }
+      .watch-adv-push {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px 12px;
+        background: var(--panel2);
+      }
+      .watch-adv-push > summary {
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 750;
+        color: var(--text);
+        min-height: 36px;
+        display: flex;
+        align-items: center;
+      }
+      #wSiteCatChips {
+        -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
+        mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
+        padding-right: 28px;
+      }
     `;
     document.head.appendChild(st);
   }
@@ -773,6 +839,14 @@
 
   function localNotifPlugin() {
     return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+  }
+
+  function isAndroidNativeApp() {
+    return Boolean(
+      (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+      window.TCGAndroidBridge ||
+      window.__TCG_MOBILE_SHIM__
+    );
   }
 
   async function ensureLocalNotifPermission() {
@@ -1950,7 +2024,7 @@
           <div class="flex wrap" style="gap:6px;margin-top:auto;padding-top:4px">
             ${isAdhered
               ? `<button type="button" class="ghost danger small" data-cancel-live-stock="${esc(idsCsv)}" style="flex:1;min-height:38px;font-weight:800">✓ Adhéré · Annuler</button>`
-              : `<button type="button" class="primary small" data-adhere-live-stock="${esc(item.key)}" style="flex:1;min-height:38px;font-weight:800">🔔 Adhérer au suivi</button>`}
+              : `<button type="button" class="primary small" data-adhere-live-stock="${esc(item.key)}" style="flex:1;min-height:38px;font-weight:800">${window.TCGUi ? window.TCGUi.icon('watch') : ''} Adhérer au suivi</button>`}
             <button type="button" class="${confirmedStock ? 'patina-btn' : 'ghost'} small" data-open-url="${esc(actionUrl)}" style="min-height:38px;border:1px solid var(--line)" title="Rechercher ce produit sur la boutique">${openBtnLabel}</button>
           </div>
         </article>`;
@@ -2433,7 +2507,7 @@
           </div>
         </div>
         <div class="toolbar">
-          <input id="wSiteSearch" class="search" placeholder="Filtrer une enseigne (ex : Fnac, RK9, Pokémon Center, Philibert)…" value="${esc(state.siteQuery)}">
+          <input id="wSiteSearch" class="search" placeholder="Filtrer une enseigne (Fnac, Philibert, RK9)…" style="min-height:44px" value="${esc(state.siteQuery)}">
         </div>
         <div class="chip-bar" id="wSiteCatChips">
           ${Object.entries(catLabels).map(([k, lbl]) => `<button type="button" data-site-cat="${k}" class="${state.siteFilter === k ? 'active' : ''}">${esc(lbl)}</button>`).join('')}
@@ -2450,6 +2524,7 @@
     const doneCnt = (guide.checklist || []).filter(item => chk[item.id]).length;
     const totalCnt = (guide.checklist || []).length || 1;
     const pct = Math.round((100 * doneCnt) / totalCnt);
+    const isAndroid = isAndroidNativeApp();
     const prov = cfg.push_provider || 'local';
 
     return `
@@ -2457,12 +2532,12 @@
         <div class="spread wrap">
           <div style="min-width:0;flex:1">
             <h2 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Notifications sur ce téléphone <span class="pill ${state.notifPermission === 'granted' ? 'green' : 'amber'}" id="wNotifPermPill" style="font-size:10px">${state.notifPermission === 'granted' ? 'Activées' : 'À activer'}</span></h2>
-            <p class="small muted">Rappels de sorties datées : <strong>programmés nativement — ils sonnent même écran éteint, application fermée</strong>. Veille restock/prix : contrôle temps réel tant que l'app est ouverte — la veille serveur 24/7 est en cours de migration (Worker Cloudflare).</p>
+            <p class="small muted"><strong>Rappels de sorties :</strong> programmés nativement sur votre téléphone (actifs même écran éteint, application fermée).<br><strong>Suivi prix &amp; réassorts :</strong> contrôle automatique à l'ouverture de l'application, sans notification inutile.</p>
           </div>
         </div>
         <div class="flex wrap" style="gap:8px">
-          <button type="button" id="wEnableNativeNotifBtn" class="primary" style="min-height:44px;flex:1;min-width:160px">${state.notifPermission === 'granted' ? '✓ Notifications activées' : 'Activer les notifications'}</button>
-          <button type="button" id="wTestNativeNotifBtn" class="ghost" style="min-height:44px">Test</button>
+          <button type="button" id="wEnableNativeNotifBtn" class="primary" style="min-height:44px;flex:1;min-width:160px">${window.TCGUi ? window.TCGUi.icon(state.notifPermission === 'granted' ? 'check' : 'watch') : ''} ${state.notifPermission === 'granted' ? 'Notifications activées' : 'Activer les notifications'}</button>
+          <button type="button" id="wTestNativeNotifBtn" class="watch-btn-outline" style="min-height:44px">Test</button>
         </div>
         <p class="small muted" id="wNotifPermHint">Appuyez sur « Activer » pour recevoir les alertes prix et restock sur ce téléphone.</p>
       </div>
@@ -2473,9 +2548,10 @@
             <h2>1. Alertes instantanées sur téléphone</h2>
             <p class="small muted">Recevez une notification cliquable dès qu’une précommande ou un réassort ouvre sous votre budget max.</p>
           </div>
-          <span class="pill green">${prov === 'local' ? 'Navigateur uniquement' : 'Actif : ' + esc(prov.toUpperCase())}</span>
+          <span class="pill green">${prov === 'local' ? (isAndroid ? 'Natives Android' : 'Navigateur uniquement') : 'Actif : ' + esc(prov.toUpperCase())}</span>
         </div>
 
+        ${isAndroid ? `<details class="watch-adv-push"><summary>Canaux avancés (ntfy, Discord, Webhook) &amp; cadence</summary>` : ''}
         <div class="watch-form-grid">
           <label>Service de notification
             <select id="wPushProvider">
@@ -2483,7 +2559,7 @@
               <option value="discord"${prov === 'discord' ? ' selected' : ''}>Discord Webhook</option>
               <option value="pushover"${prov === 'pushover' ? ' selected' : ''}>Pushover (Android/iOS)</option>
               <option value="webhook"${prov === 'webhook' ? ' selected' : ''}>Webhook HTTPS personnalisé</option>
-              <option value="local"${prov === 'local' ? ' selected' : ''}>Navigateur uniquement</option>
+              <option value="local"${prov === 'local' ? ' selected' : ''}>${isAndroid ? 'Notifications natives du téléphone' : 'Navigateur uniquement'}</option>
             </select>
           </label>
           <label>Vérification auto de disponibilité (silencieuse)
@@ -2496,7 +2572,6 @@
           ✓ <strong>Zéro notification inutile :</strong> l’application contrôle la disponibilité en silence toutes les X minutes et n’envoie <strong>une notification qu’au moment précis où le produit passe en stock ou en précommande</strong> (avec lien direct d’accès à la vente).
         </div>
 
-        ${window.__TCG_MOBILE_SHIM__ ? `<details class="watch-adv-fold" style="border:1px dashed var(--line);border-radius:10px;padding:8px 12px"><summary class="small" style="cursor:pointer;font-weight:750;color:var(--muted)">⚙️ Options avancées / Desktop — relais ntfy.sh · Discord · Pushover · Webhook <span class="muted">(les notifications Android natives ci-dessus suffisent sur ce téléphone)</span></summary>` : ''}
         <div id="wNtfyGroup" class="stack" ${prov === 'ntfy' ? '' : 'hidden'}>
           <div class="watch-ntfy-box">
             <strong>En 30 secondes (gratuit) :</strong>
@@ -2532,13 +2607,13 @@
           </label>
         </div>
 
-        ${window.__TCG_MOBILE_SHIM__ ? '</details>' : ''}
+        ${isAndroid ? '</details>' : ''}
         <div class="stack" style="gap:4px;padding-top:8px;border-top:1px dashed var(--line)">
           <strong class="small muted">2. Règles de vigilance</strong>
           <label class="watch-switch-row"><input type="checkbox" id="wEnabledCheck"${cfg.enabled !== false ? ' checked' : ''}> Activer la veille automatique en arrière-plan</label>
           <label class="watch-switch-row"><input type="checkbox" id="wStrict20Check"${cfg.strict_20pct_only !== false ? ' checked' : ''}> Limiter les alertes au tarif conseillé +20 % max</label>
           <label class="watch-switch-row"><input type="checkbox" id="wStrictSitesCheck"${cfg.strict_curated_sites ? ' checked' : ''}> Accepter uniquement les 24 boutiques fiables</label>
-          <label class="watch-switch-row"><input type="checkbox" id="wBrowserNotifyCheck"${cfg.browser_notify !== false ? ' checked' : ''}> Notifications locales du navigateur</label>
+          ${!isAndroid ? `<label class="watch-switch-row"><input type="checkbox" id="wBrowserNotifyCheck"${cfg.browser_notify !== false ? ' checked' : ''}> Notifications locales du navigateur</label>` : ''}
           <label class="watch-switch-row"><input type="checkbox" id="wSoundCheck"${cfg.sound_alert !== false ? ' checked' : ''}> Signal sonore discret à la réception</label>
         </div>
 
@@ -2596,10 +2671,9 @@
     const radarCount = curatedRadarEntries(ov).filter(e => daysLeft(e) >= 0).length;
     const alertsAndWatchCount = groupWatchTargets(ov.targets || []).length + (ov.events || []).length + Number(ov.unread_count || 0);
     const subBtns = [
-      ['radar', `Sorties à venir (${radarCount})`],
-      ['targets', `Mes alertes (${alertsAndWatchCount})`],
-      ['sites', `Boutiques fiables (${(ov.curated_sites || []).length})`],
-      ['push_tips', 'Notifications'],
+      ['radar', `Sorties (${radarCount})`],
+      ['targets', `Alertes (${alertsAndWatchCount})`],
+      ['sites', `Boutiques (${(ov.curated_sites || []).length})`],
     ];
 
     let bodyHtml = '';
@@ -2620,8 +2694,13 @@
             <h1>Sorties &amp; alertes juste prix</h1>
             <p class="small muted">Repérez les prochaines sorties et soyez alerté dès qu’une boutique ouvre une précommande ou un réassort sous votre budget max (+20 % du prix conseillé max).</p>
           </div>
-          <div class="segmented" id="watchSubTabs">
-            ${subBtns.map(([k, lbl]) => `<button type="button" data-wtab="${k}" class="${state.subTab === k ? 'active' : ''}">${esc(lbl)}</button>`).join('')}
+          <div class="watch-subnav-row">
+            <div class="segmented" id="watchSubTabs">
+              ${subBtns.map(([k, lbl]) => `<button type="button" data-wtab="${k}" class="${state.subTab === k ? 'active' : ''}">${esc(lbl)}</button>`).join('')}
+            </div>
+            <button type="button" data-wtab="push_tips" class="watch-notif-gear-btn${state.subTab === 'push_tips' ? ' active' : ''}" aria-label="Réglages des notifications" title="Notifications">
+              ${window.TCGUi ? window.TCGUi.icon('watch') : ''}
+            </button>
           </div>
         </div>
         ${bodyHtml}
@@ -3563,6 +3642,7 @@
         if (st === 'granted') {
           showToast('Notifications activées — vous serez prévenu de chaque alerte.');
           fireLocalDeviceNotification({ title: 'TCG Quant — notifications activées', message: 'Vous recevrez les alertes prix, restocks et sorties ici.', url: '' }, state.overview?.config || {});
+          render();
         } else if (st === 'denied') {
           showToast('Permission refusée : autorisez les notifications dans les réglages Android.');
         }
