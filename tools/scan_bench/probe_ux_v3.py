@@ -35,7 +35,7 @@ JS_TEST = r"""async () => {
     }
 
     // 1. Design System unifie
-    const dsLoaded = Boolean(window.TCGUi && window.TCGUi.version === 'ui-system-3.0' && document.getElementById('tcgUnifiedDesignSystemStyles'));
+    const dsLoaded = Boolean(window.TCGUi && window.TCGUi.version === 'ui-system-4.0' && document.getElementById('tcgUnifiedDesignSystemStyles'));
     const skelOk = Boolean(window.TCGUi && window.TCGUi.skeletonHtml('row', 2).includes('tq-skel'));
 
     // 2. Navigation Trade + Reset + Chrome V3

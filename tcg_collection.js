@@ -1624,29 +1624,32 @@ function syncOwnedCatalogQuickPanel() {
 function openAddToBinderFlow() {
   const binder = String($('ownedBinder')?.value || '').trim() || 'Principal';
   if (window.TCGUi && typeof window.TCGUi.openBottomSheet === 'function') {
+    const tqIcon = n => (window.TCGUi ? window.TCGUi.icon(n) : '');
     const sheet = window.TCGUi.openBottomSheet({
-      id: 'tcgAddToBinderSheet',
-      title: `Ajouter dans « ${binder} »`,
+      id: 'tcgBinderSlotActionSheet',
+      eyebrow: 'CLASSEUR · ' + binder.toUpperCase(),
+      title: 'Ajouter une pièce',
+      maxWidth: '440px',
       bodyHtml: `
-        <div class="stack" style="gap:8px">
-          <button type="button" id="tcgAddSheetScanBtn" class="primary" style="min-height:48px;font-weight:800;text-align:left;padding:10px 14px">📷 Scanner une carte<span class="small muted" style="display:block;font-weight:600">Photo → ajout direct dans « ${esc(binder)} »</span></button>
-          <button type="button" id="tcgAddSheetCatalogBtn" class="ghost" style="min-height:48px;font-weight:800;text-align:left;padding:10px 14px">🔍 Choisir au catalogue<span class="small muted" style="display:block;font-weight:600">Rechercher la carte exacte puis l'ajouter</span></button>
-          <button type="button" id="tcgAddSheetManualBtn" class="ghost" style="min-height:48px;font-weight:800;text-align:left;padding:10px 14px">✎ Saisie manuelle<span class="small muted" style="display:block;font-weight:600">Nom, édition et numéro à la main</span></button>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <button type="button" id="tqSlotScanBtn" class="tq-cta-primary">${tqIcon('scan')}<span>Scanner une carte</span><span class="small" style="display:block;font-weight:600;color:#CFE8F7">Photo → ajout direct dans « ${esc(binder)} »</span></button>
+          <button type="button" id="tqSlotCatalogBtn" class="tq-btn-outlined">${tqIcon('search')}<span>Choisir au catalogue</span><span class="small muted" style="display:block;font-weight:600">Rechercher la carte exacte puis l'ajouter</span></button>
+          <button type="button" id="tqSlotManualBtn" class="tq-btn-outlined">${tqIcon('plus')}<span>Saisie manuelle</span><span class="small muted" style="display:block;font-weight:600">Nom, édition et numéro à la main</span></button>
         </div>`
     });
     if (sheet && sheet.body) {
       const pick = id => sheet.body.querySelector('#' + id);
-      if (pick('tcgAddSheetScanBtn')) pick('tcgAddSheetScanBtn').onclick = () => {
+      if (pick('tqSlotScanBtn')) pick('tqSlotScanBtn').onclick = () => {
         sheet.close();
         if (window.TCGScan && typeof window.TCGScan.open === 'function') {
           window.TCGScan.open({ scanMode: 'solo', defaultBinder: binder });
         }
       };
-      if (pick('tcgAddSheetCatalogBtn')) pick('tcgAddSheetCatalogBtn').onclick = () => {
+      if (pick('tqSlotCatalogBtn')) pick('tqSlotCatalogBtn').onclick = () => {
         sheet.close();
         redirectToFullCatalogue('', $('ownedGame')?.value || 'Global', '', 'give');
       };
-      if (pick('tcgAddSheetManualBtn')) pick('tcgAddSheetManualBtn').onclick = () => {
+      if (pick('tqSlotManualBtn')) pick('tqSlotManualBtn').onclick = () => {
         sheet.close();
         openEditor({ provider: 'manual', tcg: 'Pokemon', language: 'fr', finish: 'standard', condition: 'Near Mint', quantity: 1, binder_tag: binder });
       };

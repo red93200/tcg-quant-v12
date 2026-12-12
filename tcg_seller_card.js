@@ -373,7 +373,7 @@
       </div>
     `;
     const footerHtml = `
-      <button type="button" id="tqSellerShareBtn" class="primary" style="flex:1;min-height:46px;font-weight:850">📤 Partager / Enregistrer PNG</button>
+      <button type="button" id="tqSellerShareBtn" class="primary" style="flex:1;min-height:46px;font-weight:850">${root.TCGUi ? root.TCGUi.icon('external') : ''} Partager / Enregistrer PNG</button>
     `;
 
     const sheet = (root.TCGUi && typeof root.TCGUi.openBottomSheet === 'function')
@@ -426,7 +426,7 @@
           sheet.close();
         } catch (e) {
           shareBtn.disabled = false;
-          shareBtn.textContent = '📤 Partager / Enregistrer PNG';
+          shareBtn.innerHTML = (root.TCGUi ? root.TCGUi.icon('external') : '') + ' Partager / Enregistrer PNG';
           if (typeof root.toast === 'function') root.toast('Erreur export PNG : ' + ((e && e.message) || e));
         }
       };
@@ -458,7 +458,7 @@
       btn.type = 'button';
       btn.id = 'gradingSellerPngBtn';
       btn.style.cssText = 'min-height:44px;padding:8px 12px;font-size:12.5px;font-weight:800;border:1.5px solid var(--gold,#D8A24A)';
-      btn.textContent = '📸 Fiche Vendeur PNG';
+      btn.innerHTML = (root.TCGUi ? root.TCGUi.icon('image') : '') + ' Fiche Vendeur PNG';
       btn.onclick = () => openPreviewSheet();
       pdfTop.parentElement.appendChild(btn);
     }
@@ -468,7 +468,7 @@
       btn2.type = 'button';
       btn2.id = 'gradingSellerPngBtnBottom';
       btn2.style.cssText = 'min-height:44px;font-weight:800;border:1.5px solid var(--gold,#D8A24A)';
-      btn2.textContent = '📸 Fiche Vendeur PNG';
+      btn2.innerHTML = (root.TCGUi ? root.TCGUi.icon('image') : '') + ' Fiche Vendeur PNG';
       btn2.onclick = () => openPreviewSheet();
       pdfBot.parentElement.appendChild(btn2);
     }

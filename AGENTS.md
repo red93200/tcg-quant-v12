@@ -9,6 +9,7 @@ $py = "C:\Users\Parents Serri\AppData\Local\Python\pythoncore-3.15-64\python.exe
 
 # Reconstruire, installer et relancer l'app sur l'émulateur (emulator-5554 doit tourner)
 powershell -ExecutionPolicy Bypass -File tools\scan_bench\rebuild_install.ps1
+# Durci : timeouts sur chaque étape, vérif APK fraîche, exit 0/1 (chaînable).
 
 # Vérifications avant commit
 node --check tcg_scan.js
