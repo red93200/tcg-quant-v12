@@ -1,6 +1,6 @@
 # TCG Quant V12 — Audit de reprise (pour un agent IA moins puissant)
 
-Dernière mise à jour : 2026-12-10. Ce document suffit pour reprendre le travail sans relire l'historique.
+Dernière mise à jour : 2026-12-12. Ce document suffit pour reprendre le travail sans relire l'historique.
 Règle d'or du projet : **ne jamais afficher une identité ou un prix non prouvé**. En cas de doute, l'app doit
 dire « édition à confirmer » et ne montrer aucune cote.
 
@@ -64,7 +64,11 @@ Une ligne `FAIL` qui affiche une mauvaise carte en mode `online_verified` ou `mo
 |---|---|
 | `tcg_ui.html` | Toute l'interface (HTML + CSS + JS). Surcharges d'accessibilité dans `<style id="tcgMobileA11yOverrides">` |
 | `tcg_scan.js` | Scanner : caméra, capture, OCR, analyse du texte, fiche de résultat |
-| `tcg_grading.js` | Gradation optique |
+| `tcg_grading.js` | Gradation optique (moteur) |
+| `tcg_grading_bench.js` | Banc d'Expertise : interface de gradation en 4 phases (acquisition, passe optique, inspection 4 lentilles, verdict). Exposé via `window.TCGGradingBench` ; chargé juste après `tcg_grading.js` |
+| `tcg_watch.js` | Surveillance/alertes (prix, sorties, boutiques, notifications push) |
+| `tcg_seller_card.js` | Fiche vendeur |
+| `tcg_collection.js` | Classeur/collection (extrait de `tcg_ui.html`) |
 | `tcg_trade.js` | Bourse d'échange tricolore : état des lots, verdict, picker, panneau rapide. Extraite de `tcg_ui.html` ; chargée après `tcg_watch.js`. Le markup de la vue reste dans `tcg_ui.html`, l'affiche/QR salon aussi (closure imbriquée) |
 | `mobile_store/build_mobile_www.py` | Assemble le bundle mobile. Contient `MOBILE_BRIDGE_SHIM` = moteur mobile (stockage, recherche, identification) |
 | `mobile_store/android/.../MainActivity.java` | Pont natif : OCR ML Kit (`recognizeTextBase64`, `recognizeTextBase64Async`) |
@@ -603,3 +607,51 @@ Verification impossible sur emulateur (camera virtuelle) — a faire en session 
 
 ### Mesures
 - Regression 39/39 | banc net 16/16 | check_js bad: 0 | build gradle OK (CardFlashAnalyzer compile)
+
+## 5undecies. Banc d'Expertise + correctifs UX mobile (2026-12-12, commits 4361871/e0d8698/35ba85e)
+
+### Contenu
+- `tcg_grading_bench.js` (NOUVEAU, ~1400 lignes) : remplace l'experience de gradation par un parcours
+  instrumente en 4 phases — plateau d'acquisition sombre avec jauges pre-vol (resolution/reflets/nettete,
+  meme algo `qualityMetrics` que le moteur), passe optique animee sur la carte reelle (sommets, warp,
+  axes de bordure, pastilles coins, balayage — skippable + prefers-reduced-motion), table d'inspection a
+  4 lentilles (pied a coulisse tactile au doigt avec mm + loupe x3 + haptique, microscope coins 2x2
+  Recto/Verso + constats rapides, filtres optiques Canvas naturel/blanchiment/Sobel, controle physique
+  guide 45°), verdict en 3 onglets (slab + radar + arbitrage EV + certificat PDF).
+- Hooks `apiObj` ajoutes dans `tcg_grading.js` (~L5277) : `getSideRecord`, `getMatchedCard`,
+  `setMatchedCard`, `applyCaliper`, `resetCaliper`, `setManualSubgrade`, `getManualSubgrades`,
+  `clearManualSubgrades`, `recomputeReport`, `refreshClassicReport` + renderers partages.
+- Correctifs UX : scanner (video masquee + poster -> fin du triangle Play, réticule recadré),
+  `</main>` manquant referme + header sticky opaque, onglets Alertes compacts + panneau notifications.
+- Design system V4 deja integre (ui-system-4.0), Bourse d'echange refondue, `rebuild_install.ps1` durci.
+
+### Pieges instrumentes (ne pas les re-diagnostiquer)
+1. **`page.screenshot()` CDP ne composite PAS les `<canvas>` sur cette WebView** : le buffer contient
+   bien l'image (luminosite mesurable) mais la capture sort noire. Pour verifier un rendu canvas,
+   utiliser `adb exec-out screencap -p` VIA PYTHON SUBPROCESS (PowerShell `exec-out` corrompt les
+   octets PNG). Sonde dediee : `tools/scan_bench/shot_bench_final.py`.
+2. **`[hidden]` est ecrase par tout `display:` explicite en CSS auteur** — panneau opaque qui couvrait
+   le stage. Le banc porte la regle `.tqb-bench [hidden]{display:none!important}`.
+3. **`window.notify` N'EXISTE PAS en global** (fonction interne a la closure tcg_grading) ; seul
+   `window.toast` est global (tcg_ui.html ~L9900). Toujours ecrire `window.toast || window.notify`.
+4. **Cle du coin bas-droit = `BR`** (pas BD) dans `corners_map` / `whitening_indicators`.
+5. **Le moteur re-rend `section[data-view="grading"]`** apres un rapport : tout bouton injecte est
+   efface — le launcher du banc se reinstalle via MutationObserver sur la section.
+6. **`runScan()` retourne null quand les essais gratuits sont epuises** (paywall Pro, z-index 10040
+   au-dessus du banc 9200 — le paywall reste visible, correct). Sonde : `window.TCGPro.grantPro(...)`
+   avant de lancer le flux.
+7. **Selector CSS descendant sur les canvas d'un stage** : cibler par id (`#tqbStageCanvas`), sinon
+   les canvas enfants (loupe, zoom) heritent du positionnement absolu.
+8. **Invalidation a nouvelle analyse** : caches warped + guides + checklist + verdictTab doivent etre
+   reinitialises quand `runScan` produit un rapport frais (le moteur remet `manualSubgrades=null`).
+
+### Sondes ajoutees (tools/scan_bench/)
+- `probe_grading_bench.py` : flux complet acquisition -> verdict, 2 runs consecutifs (idempotence),
+  grantPro en amont, `fatal` propre si analyse impossible.
+- `probe_mobile_fixes.py` : indicateurs des correctifs scanner/header/alertes.
+- `shot_bench_final.py` : captures framebuffer adb des etapes du banc.
+
+### Mesures
+- Regression **39/39** | check_js bad: 0 | bench_scan 16/16 | sondes 100% vertes (2 runs consecutifs)
+- `st.trace`/`st.decodeErr`/`TCGGradingBench._debug()` restent exposes : instrumentation volontaire
+  de diagnostic (anneau borne a 200 entrees).
