@@ -4058,7 +4058,7 @@ def build():
     # externes (les scripts inline sont reparses a chaque demarrage a froid). Meme ordre exact,
     # synchrones (ni defer ni async) donc semantique d execution identique a l inline, avant V11_UI_PATCH.
     # Fichier manquant ou contenu binaire = echec du build (un bundle incomplet ne doit pas exister).
-    for js_name in ('tcg_perf_cache.js', 'tcg_design_system.js', 'tcg_pdf.js', 'tcg_sealed.js', 'tcg_scan.js', 'tcg_grading.js', 'tcg_seller_card.js', 'tcg_watch.js', 'tcg_trade.js', 'tcg_collection.js'):
+    for js_name in ('tcg_perf_cache.js', 'tcg_design_system.js', 'tcg_pdf.js', 'tcg_sealed.js', 'tcg_scan.js', 'tcg_grading.js', 'tcg_grading_bench.js', 'tcg_seller_card.js', 'tcg_watch.js', 'tcg_trade.js', 'tcg_collection.js'):
         p = ROOT / js_name
         if not p.is_file():
             raise FileNotFoundError(f'module JS requis absent : {js_name}')

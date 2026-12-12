@@ -1727,7 +1727,7 @@
           <div id="gradingCornerCamStatus" class="small" style="position:absolute;left:12px;right:12px;bottom:10px;text-align:center;color:#fff;background:rgba(0,0,0,.55);border-radius:8px;padding:6px 8px"></div>
         </div>
         <div style="padding:12px calc(16px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));display:flex;align-items:center;justify-content:space-between;gap:10px">
-          <button type="button" id="gradingCornerCamFileBtn" style="min-height:48px;padding:8px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:12.5px">📁 Photo plein cadre</button>
+          <button type="button" id="gradingCornerCamFileBtn" style="min-height:48px;padding:8px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:12.5px">${window.TCGUi ? window.TCGUi.icon('image') : ''} Photo plein cadre</button>
           <button type="button" id="gradingCornerCamCapture" aria-label="Capturer la macro" style="width:74px;height:74px;border-radius:50%;border:4px solid #fff;background:linear-gradient(135deg,#0E7C90,#065F46);box-shadow:0 4px 14px rgba(0,0,0,.5);flex-shrink:0"></button>
           <span style="width:96px"></span>
         </div>
@@ -3251,7 +3251,7 @@
     applyBtn.type = 'button';
     applyBtn.id = 'tcgCalibrateApplyBtn';
     applyBtn.className = 'primary';
-    applyBtn.textContent = '✓ Valider les 4 coins';
+    applyBtn.innerHTML = (window.TCGUi ? window.TCGUi.icon('check') : '') + ' Valider les 4 coins';
     applyBtn.onclick = applyCalibration;
 
     const closeBtn = document.createElement('button');
@@ -4285,7 +4285,7 @@
           : `Enregistrer Note théorique ${fmtHalf(ng.central)}/10 (${fmtHalf(ng.low)}–${fmtHalf(ng.high)})`;
       }
       if ($('gradingAddScannedCardBtn') && cardMismatchState?.detected) {
-        $('gradingAddScannedCardBtn').textContent = `➕ Ajouter « ${cardMismatchState.detected.full_name || 'Carte scannée'} » au classeur (Note ${fmtHalf(ng.central)}/10)`;
+        $('gradingAddScannedCardBtn').innerHTML = `${window.TCGUi ? window.TCGUi.icon('plus') : ''} Ajouter « ${escapeText(cardMismatchState.detected.full_name || 'Carte scannée')} » au classeur (Note ${fmtHalf(ng.central)}/10)`;
       }
       if (!manualSubgrades) {
         const scSlider = $('slider_centering');
@@ -5276,7 +5276,66 @@
     exportCalibrationMetrics,
     getCurrentReport: () => lastComputedReport,
     reset: side => { custom.front = side === 'back' ? custom.front : null; custom.back = side === 'front' ? custom.back : null; manualSubgrades = null; },
-    getRaw: side => raw[side]
+    getRaw: side => raw[side],
+    // === BANC D'EXPERTISE (tcg_grading_bench.js) : contrôle externe du moteur ===
+    getSideRecord: side => (side === 'back' ? getBackRec() : getFrontRec()),
+    getMatchedCard: () => getMatchedCard(),
+    setMatchedCard: c => { setMatchedCard(c); },
+    applyCaliper: (side, guides) => {
+      const rec = side === 'back' ? getBackRec() : getFrontRec();
+      if (!rec || !guides) return null;
+      const src = rec.guides || rec.default_guides || {left: 0.055, right: 0.055, top: 0.052, bottom: 0.052};
+      rec.guides = {
+        left: clamp(Number(guides.left ?? src.left), 0.012, 0.25),
+        right: clamp(Number(guides.right ?? src.right), 0.012, 0.25),
+        top: clamp(Number(guides.top ?? src.top), 0.012, 0.25),
+        bottom: clamp(Number(guides.bottom ?? src.bottom), 0.012, 0.25)
+      };
+      rec._guidesModified = true;
+      rec.centering_mode = 'adjusted_caliper';
+      syncSideFromGuides(rec);
+      return computeFullReport(getFrontRec(), getBackRec(), getMatchedCard());
+    },
+    resetCaliper: side => {
+      const rec = side === 'back' ? getBackRec() : getFrontRec();
+      if (!rec || !rec.default_guides) return null;
+      rec.guides = {...rec.default_guides};
+      rec._guidesModified = false;
+      rec.centering_mode = 'printed_frame';
+      syncSideFromGuides(rec);
+      return computeFullReport(getFrontRec(), getBackRec(), getMatchedCard());
+    },
+    setManualSubgrade: (key, val) => {
+      const cur = getFrontRec();
+      const base = cur && cur.subgrades ? cur.subgrades : null;
+      if (!manualSubgrades) {
+        const rep = lastComputedReport;
+        const sg = rep && rep.subgrades;
+        manualSubgrades = {
+          centering: sg?.centering?.score ?? base?.subgrades?.centering?.score ?? 8,
+          corners: sg?.corners?.score ?? base?.subgrades?.corners?.score ?? 8,
+          edges: sg?.edges?.score ?? base?.subgrades?.edges?.score ?? 8,
+          surface: sg?.surface?.score ?? base?.subgrades?.surface?.score ?? 8
+        };
+      }
+      if (val == null) delete manualSubgrades[key];
+      else manualSubgrades[key] = roundHalf(clamp(Number(val), 1, 10));
+      if (!Object.keys(manualSubgrades).length) manualSubgrades = null;
+      return getFrontRec() ? computeFullReport(getFrontRec(), getBackRec(), getMatchedCard()) : null;
+    },
+    getManualSubgrades: () => (manualSubgrades ? {...manualSubgrades} : null),
+    clearManualSubgrades: () => {
+      manualSubgrades = null;
+      return getFrontRec() ? computeFullReport(getFrontRec(), getBackRec(), getMatchedCard()) : null;
+    },
+    recomputeReport: () => (getFrontRec() ? computeFullReport(getFrontRec(), getBackRec(), getMatchedCard()) : null),
+    refreshClassicReport: () => { if (getFrontRec()) displayReport(); },
+    renderEncapsulatedSlabHtml,
+    renderRadarSvg,
+    renderGradeScale1To10Html,
+    renderDualStandardsComparisonHtml,
+    renderProbabilisticEvHtml,
+    slabMetalTier
   };
   window.tcgGrading = apiObj;
   window.TCGGrading = apiObj;
